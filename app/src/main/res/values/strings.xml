@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Kroma</string>
+    <string name="nav_widgets">Enfoque</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_drawer">Apps</string>
+    <string name="search_placeholder">Buscar apps, ajustes o 24×7…</string>
+    <string name="search_web">Buscar en la web</string>
+    <string name="search_no_results">Sin coincidencias locales</string>
+    <string name="studio_title">Kroma Studio</string>
+    <string name="studio_subtitle">Personaliza cada gesto, forma y color</string>
+    <string name="set_default_launcher">Establecer como launcher predeterminado</string>
+    <string name="cd_open_search">Abrir búsqueda inteligente</string>
+    <string name="cd_open_studio">Abrir Kroma Studio</string>
+    <string name="cd_open_drawer">Abrir cajón de aplicaciones</string>
+    <string name="cd_close">Cerrar</string>
+    <string name="cd_clear_search">Limpiar búsqueda</string>
+    <string name="cd_app_options">Opciones de aplicación</string>
+    <string name="cd_toggle_flashlight">Alternar linterna</string>
+    <string name="cd_add_note">Agregar nota rápida</string>
+    <string name="cd_delete_note">Eliminar nota</string>
+    <string name="cd_focus_play_pause">Iniciar o pausar temporizador de enfoque</string>
+    <string name="cd_focus_reset">Reiniciar temporizador de enfoque</string>
+</resources>

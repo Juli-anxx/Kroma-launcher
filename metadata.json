@@ -1,0 +1,6 @@
+{
+  "name": "Kroma",
+  "description": "Launcher Android inteligente con diseño Material 3 Expressive, categorización automática de apps, motor de diseños Flor y Arco, widgets interactivos y búsqueda universal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
