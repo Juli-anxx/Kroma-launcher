@@ -64,6 +64,7 @@ data class LauncherUiState(
     val isLoading: Boolean = true,
     val settings: LauncherSettings = LauncherSettings(),
     val allApps: List<AppInfo> = emptyList(),
+    val dockApps: List<AppInfo> = emptyList(),
     val homeApps: List<AppInfo> = emptyList(),
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
@@ -73,6 +74,7 @@ data class LauncherUiState(
     val selectedCategory: AppCategory = AppCategory.ALL,
     val availableCategories: List<AppCategory> = listOf(AppCategory.ALL),
     val drawerApps: List<AppInfo> = emptyList(),
+    val drawerQuery: String = "",
     val searchQuery: String = "",
     val mathResult: String? = null,
     val searchMatchingApps: List<AppInfo> = emptyList(),
@@ -86,6 +88,7 @@ data class LauncherUiState(
     val selectedAppForSheet: AppInfo? = null,
     val isSearchOpen: Boolean = false,
     val isStudioOpen: Boolean = false,
+    val isFocusSheetOpen: Boolean = false,
     val isEdgePanelOpen: Boolean = false,
     val isVaultUnlocked: Boolean = false,
     val isVaultPromptOpen: Boolean = false,
@@ -192,10 +195,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
 
                     _uiState.update { current ->
+                        val filteredDrawer = filterDrawerByQuery(projected.drawerApps, current.drawerQuery)
                         current.copy(
                             isLoading = false,
                             settings = projected.settings,
                             allApps = projected.allApps,
+                            dockApps = projected.dockApps,
                             homeApps = projected.homeApps,
                             pinnedPackages = projected.pinnedPackages,
                             hiddenPackages = projected.hiddenPackages,
@@ -203,7 +208,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             folders = projected.folders,
                             selectedCategory = projected.selectedCategory,
                             availableCategories = projected.availableCategories,
-                            drawerApps = projected.drawerApps,
+                            drawerApps = filteredDrawer,
                             recentApps = projected.recentApps,
                             searchMatchingApps = projected.searchMatchingApps,
                             searchMatchingActions = projected.searchMatchingActions,
@@ -238,6 +243,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private data class ProjectedData(
         val settings: LauncherSettings,
         val allApps: List<AppInfo>,
+        val dockApps: List<AppInfo>,
         val homeApps: List<AppInfo>,
         val pinnedPackages: List<String>,
         val hiddenPackages: Set<String>,
@@ -279,7 +285,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
 
         val appByPkg = apps.associateBy { it.packageName }
-        val homeApps = effectivePins.mapNotNull { appByPkg[it] }
+        val pinnedResolved = effectivePins.mapNotNull { appByPkg[it] }
+        val dockApps = pinnedResolved.take(4)
+        val homeApps = pinnedResolved.drop(4).take(8)
 
         // Seed 1 smart expandable folder from real installed apps on first launch
         val effectiveFolders = if (persisted.foldersInitialized) {
@@ -333,6 +341,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return ProjectedData(
             settings = persisted.settings,
             allApps = apps,
+            dockApps = dockApps,
             homeApps = homeApps,
             pinnedPackages = effectivePins,
             hiddenPackages = persisted.hiddenPackages,
@@ -352,7 +361,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun selectSmartDefaultHomeApps(apps: List<AppInfo>): List<AppInfo> {
         val priorityHints = listOf(
             "dialer", "phone", "messaging", "messages", "chrome", "browser",
-            "camera", "photos", "gallery", "calendar", "clock", "settings"
+            "camera", "photos", "gallery", "calendar", "clock", "settings",
+            "maps", "youtube", "gmail", "contacts"
         )
         val picked = mutableListOf<AppInfo>()
         for (hint in priorityHints) {
@@ -363,13 +373,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
             }
             if (match != null) picked.add(match)
-            if (picked.size >= 7) break
+            if (picked.size >= 12) break
         }
         for (app in apps) {
-            if (picked.size >= 7) break
+            if (picked.size >= 12) break
             if (app !in picked) picked.add(app)
         }
         return picked
+    }
+
+    private fun filterDrawerByQuery(apps: List<AppInfo>, query: String): List<AppInfo> {
+        val q = query.trim().lowercase(Locale.getDefault())
+        if (q.isEmpty()) return apps
+        return apps.filter { app ->
+            app.label.lowercase(Locale.getDefault()).contains(q) ||
+                app.packageName.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    fun updateDrawerQuery(query: String) {
+        val state = _uiState.value
+        val base = filterAndSortDrawerApps(
+            allApps = state.allApps,
+            hiddenPackages = state.hiddenPackages,
+            category = AppCategory.ALL,
+            sortMode = DrawerSortMode.ALPHABETICAL
+        )
+        _uiState.update {
+            it.copy(
+                drawerQuery = query,
+                drawerApps = filterDrawerByQuery(base, query)
+            )
+        }
     }
 
     private fun filterAndSortDrawerApps(
@@ -471,8 +506,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showMessage("Orden: ${next.label}")
     }
 
-    fun launchApp(app: AppInfo) {
-        val launched = appsRepo.launchApp(app.packageName)
+    fun launchApp(
+        app: AppInfo,
+        sourceView: android.view.View? = null,
+        sourceBounds: android.graphics.Rect? = null
+    ) {
+        val launched = appsRepo.launchApp(app.packageName, sourceView, sourceBounds)
         if (launched) {
             viewModelScope.launch {
                 prefsRepo.recordAppLaunch(app.packageName, System.currentTimeMillis())
@@ -481,6 +520,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     isSearchOpen = false,
                     isEdgePanelOpen = false,
+                    isFocusSheetOpen = false,
                     openFolderId = null
                 )
             }
@@ -764,11 +804,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openStudio() {
-        _uiState.update { it.copy(isStudioOpen = true, isSearchOpen = false, isEdgePanelOpen = false) }
+        _uiState.update {
+            it.copy(
+                isStudioOpen = true,
+                isSearchOpen = false,
+                isFocusSheetOpen = false,
+                isEdgePanelOpen = false
+            )
+        }
     }
 
     fun closeStudio() {
         _uiState.update { it.copy(isStudioOpen = false) }
+    }
+
+    fun openFocusSheet() {
+        _uiState.update {
+            it.copy(
+                isFocusSheetOpen = true,
+                isSearchOpen = false,
+                isStudioOpen = false
+            )
+        }
+    }
+
+    fun closeFocusSheet() {
+        _uiState.update { it.copy(isFocusSheetOpen = false) }
     }
 
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
@@ -779,9 +840,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setPalette(preset: PalettePreset) = updateSettings { it.copy(palettePreset = preset) }
     fun setThemeMode(mode: ThemeMode) = updateSettings { it.copy(themeMode = mode) }
-    fun setWallpaper(preset: WallpaperPreset) = updateSettings { it.copy(wallpaperPreset = preset) }
+    fun setWallpaper(preset: WallpaperPreset) = updateSettings { current ->
+        val syncedPalette = when (preset) {
+            WallpaperPreset.TERRACOTA_ART -> PalettePreset.TERRACOTA
+            WallpaperPreset.BOSQUE_ART -> PalettePreset.BOSQUE
+            WallpaperPreset.COBALTO_ART -> PalettePreset.COBALTO
+            WallpaperPreset.DYNAMIC_MESH -> current.palettePreset
+            WallpaperPreset.CUSTOM_PHOTO -> PalettePreset.DINAMICO
+        }
+        current.copy(wallpaperPreset = preset, palettePreset = syncedPalette)
+    }
     fun setCustomWallpaperUri(uri: String) = updateSettings {
-        it.copy(wallpaperPreset = WallpaperPreset.CUSTOM_PHOTO, customWallpaperUri = uri)
+        it.copy(
+            wallpaperPreset = WallpaperPreset.CUSTOM_PHOTO,
+            customWallpaperUri = uri,
+            palettePreset = PalettePreset.DINAMICO
+        )
     }
     fun setGlassStyle(style: GlassStyle) = updateSettings { it.copy(glassStyle = style) }
     fun setHomeLayout(mode: HomeLayoutMode) = updateSettings { it.copy(homeLayoutMode = mode) }

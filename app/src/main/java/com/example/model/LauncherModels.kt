@@ -234,7 +234,8 @@ data class DevicePulse(
     val totalStorageGb: Float = 0f,
     val usedRamPercent: Int = 0,
     val mediaVolumePercent: Int = 60,
-    val torchOn: Boolean = false
+    val torchOn: Boolean = false,
+    val isMusicActive: Boolean = false
 )
 
 data class QuickSystemAction(

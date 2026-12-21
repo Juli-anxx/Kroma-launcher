@@ -48,8 +48,11 @@ class DeviceTelemetryHelper(private val context: Context) {
             }
         }.getOrDefault(0)
 
+        val audio = runCatching {
+            context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        }.getOrNull()
+
         val mediaVolPct = runCatching {
-            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             if (audio != null) {
                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -59,6 +62,8 @@ class DeviceTelemetryHelper(private val context: Context) {
             }
         }.getOrDefault(50)
 
+        val musicActive = runCatching { audio?.isMusicActive == true }.getOrDefault(false)
+
         return DevicePulse(
             batteryPercent = batteryPct,
             isCharging = isCharging,
@@ -66,7 +71,8 @@ class DeviceTelemetryHelper(private val context: Context) {
             totalStorageGb = totalGb,
             usedRamPercent = ramPct,
             mediaVolumePercent = mediaVolPct,
-            torchOn = currentTorchOn
+            torchOn = currentTorchOn,
+            isMusicActive = musicActive
         )
     }
 

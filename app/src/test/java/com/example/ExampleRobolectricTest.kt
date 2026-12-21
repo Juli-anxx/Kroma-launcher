@@ -1,14 +1,21 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,65 +30,73 @@ class ExampleRobolectricTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun `read app name from context`() {
+    fun `app name is Kroma and declares HOME launcher intent filter`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Kroma", context.getString(R.string.app_name))
+
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            `package` = context.packageName
+        }
+        val resolved = context.packageManager.queryIntentActivities(homeIntent, 0)
+        assertTrue("MainActivity must declare CATEGORY_HOME", resolved.isNotEmpty())
     }
 
     @Test
-    fun `home screen responds to touches for island stack edge panel studio search and navigation`() {
+    fun `minimalist 2026 home has editorial clock, no tabs, no idle capsule, and full gesture navigation`() {
         composeRule.waitForIdle()
 
-        // Verify Smart Stack widget is displayed on Home
-        composeRule.onNodeWithTag("smart_stack_widget").assertIsDisplayed()
+        // Home renders pure editorial clock without bottom nav tabs or resting capsule
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_editorial_clock").assertIsDisplayed()
+        composeRule.onNodeWithTag("kroma_live_capsule").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_home").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_drawer").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_focus").assertDoesNotExist()
 
-        // Expand Isla Kroma Dynamic Island and verify One-Handed & Routine toggles
-        composeRule.onNodeWithTag("home_status_pill").assertIsDisplayed().performClick()
+        // Swipe UP opens finger-tracking App Drawer with top pill search
+        composeRule.onNodeWithTag("home_screen").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("dynamic_island_expanded").assertIsDisplayed()
-        composeRule.onNodeWithTag("island_one_hand_toggle").assertIsDisplayed()
-        composeRule.onNodeWithTag("island_profile_cycle").assertIsDisplayed()
-
-        // Collapse Isla Kroma so Home remains clean
-        composeRule.onNodeWithTag("home_status_pill").performClick()
+        composeRule.onNodeWithTag("app_drawer_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("drawer_search_field").assertIsDisplayed().performTextInput("zzzz")
         composeRule.waitForIdle()
-
-        // Open and close One UI Edge Panel
-        composeRule.onNodeWithTag("edge_panel_handle").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("drawer_search_clear").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("edge_panel_overlay").assertIsDisplayed()
-        composeRule.onNodeWithTag("edge_panel_close").performClick()
+        composeRule.onNodeWithTag("drawer_close_handle").performClick()
         composeRule.waitForIdle()
 
-        // Open Kroma Studio from Home
-        composeRule.onNodeWithTag("home_studio_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("kroma_studio_overlay").assertIsDisplayed()
-
-        // Close Studio
-        composeRule.onNodeWithTag("studio_close_button").performClick()
-        composeRule.waitForIdle()
-
-        // Open Universal Search and verify instant calculator
-        composeRule.onNodeWithTag("home_search_pill").assertIsDisplayed().performClick()
+        // Swipe DOWN opens Universal Search with instant math calculation
+        composeRule.onNodeWithTag("home_screen").performTouchInput { swipeDown() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("universal_search_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("search_text_field").performTextInput("25 * 4")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("100").assertIsDisplayed()
-
-        // Close Search
         composeRule.onNodeWithTag("search_back_button").performClick()
         composeRule.waitForIdle()
 
-        // Navigate to App Drawer and Focus Hub
-        composeRule.onNodeWithTag("nav_drawer").performClick()
+        // Long-press empty Home wallpaper opens streamlined Kroma Settings
+        composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("app_drawer_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("kroma_studio_overlay").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("nav_focus").performClick()
+        // Open Focus Sheet from Advanced section, start Focus timer -> Live Capsule appears on Home
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("studio_advanced_toggle"))
+        composeRule.onNodeWithTag("studio_advanced_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("studio_open_focus_button"))
+        composeRule.onNodeWithTag("studio_open_focus_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("focus_hub_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("focus_timer_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("focus_play_pause_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("focus_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Now that Focus timer is running, the live Kroma Capsule morphs into view on Home
+        composeRule.onNodeWithTag("kroma_live_capsule").assertIsDisplayed()
     }
 }

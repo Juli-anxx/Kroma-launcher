@@ -84,11 +84,32 @@ class InstalledAppsRepository(private val context: Context) {
         result.sortedBy { it.label.lowercase(Locale.getDefault()) }
     }
 
-    fun launchApp(packageName: String): Boolean {
+    fun launchApp(
+        packageName: String,
+        sourceView: android.view.View? = null,
+        sourceBounds: android.graphics.Rect? = null
+    ): Boolean {
         return runCatching {
             val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            val bundle = if (sourceView != null && sourceBounds != null) {
+                runCatching {
+                    android.app.ActivityOptions.makeClipRevealAnimation(
+                        sourceView,
+                        sourceBounds.left,
+                        sourceBounds.top,
+                        sourceBounds.width().coerceAtLeast(1),
+                        sourceBounds.height().coerceAtLeast(1)
+                    ).toBundle()
+                }.getOrNull()
+            } else {
+                null
+            }
+            if (bundle != null) {
+                context.startActivity(intent, bundle)
+            } else {
+                context.startActivity(intent)
+            }
             true
         }.getOrDefault(false)
     }

@@ -6,11 +6,11 @@
     <string name="search_placeholder">Buscar apps, ajustes o 24×7…</string>
     <string name="search_web">Buscar en la web</string>
     <string name="search_no_results">Sin coincidencias locales</string>
-    <string name="studio_title">Kroma Studio</string>
-    <string name="studio_subtitle">Personaliza cada gesto, forma y color</string>
-    <string name="set_default_launcher">Establecer como launcher predeterminado</string>
-    <string name="cd_open_search">Abrir búsqueda inteligente</string>
-    <string name="cd_open_studio">Abrir Kroma Studio</string>
+    <string name="studio_title">Ajustes</string>
+    <string name="studio_subtitle">Esencial y a tu medida</string>
+    <string name="set_default_launcher">Launcher predeterminado</string>
+    <string name="cd_open_search">Abrir búsqueda</string>
+    <string name="cd_open_studio">Abrir ajustes de Kroma</string>
     <string name="cd_open_drawer">Abrir cajón de aplicaciones</string>
     <string name="cd_close">Cerrar</string>
     <string name="cd_clear_search">Limpiar búsqueda</string>

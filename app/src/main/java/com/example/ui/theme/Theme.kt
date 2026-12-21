@@ -9,10 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.example.model.PalettePreset
 import com.example.model.ThemeMode
+import com.example.model.WallpaperPreset
 
 @Composable
 fun KromaTheme(
     palettePreset: PalettePreset = PalettePreset.TERRACOTA,
+    wallpaperPreset: WallpaperPreset = WallpaperPreset.TERRACOTA_ART,
     themeMode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
@@ -23,11 +25,12 @@ fun KromaTheme(
         ThemeMode.LIGHT -> false
     }
 
-    val colorScheme = if (palettePreset == PalettePreset.DINAMICO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val effectivePreset = effectivePaletteForWallpaper(wallpaperPreset, palettePreset)
+    val colorScheme = if (effectivePreset == PalettePreset.DINAMICO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val context = LocalContext.current
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
-        paletteColorScheme(palettePreset, darkTheme)
+        paletteColorScheme(effectivePreset, darkTheme)
     }
 
     MaterialTheme(

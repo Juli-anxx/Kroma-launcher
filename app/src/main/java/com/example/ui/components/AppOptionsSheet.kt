@@ -254,78 +254,6 @@ fun AppOptionsSheet(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
-                Text(
-                    text = "Categoría inteligente",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AppCategory.assignableCategories.forEach { cat ->
-                        FilterChip(
-                            selected = app.category == cat,
-                            onClick = {
-                                onAssignCategory(cat)
-                                onDismiss()
-                            },
-                            label = { Text(cat.shortName) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = cat.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "Carpetas inteligentes",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    folders.forEach { folder ->
-                        val isInFolder = app.packageName in folder.packageNames
-                        FilterChip(
-                            selected = isInFolder,
-                            onClick = {
-                                onToggleAppInFolder(folder.id, app.packageName)
-                            },
-                            label = { Text(folder.name) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Folder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = { showCreateFolderDialog = true },
-                        label = { Text("Nueva carpeta") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Spacer(modifier = Modifier.height(10.dp))
@@ -355,17 +283,6 @@ fun AppOptionsSheet(
                 }
             }
         }
-    }
-
-    if (showCreateFolderDialog) {
-        CreateFolderDialog(
-            onDismiss = { showCreateFolderDialog = false },
-            onConfirm = { name ->
-                onCreateFolderWithApp(name, app.packageName)
-                showCreateFolderDialog = false
-                onDismiss()
-            }
-        )
     }
 }
 

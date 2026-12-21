@@ -4,9 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,855 +33,663 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.CategoryBarPosition
-import com.example.model.ClockStyle
-import com.example.model.EdgePanelSide
-import com.example.model.GestureAction
-import com.example.model.GlassStyle
-import com.example.model.HomeLayoutMode
-import com.example.model.HomeProfile
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherSettings
-import com.example.model.PalettePreset
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
-import com.example.ui.components.CreateFolderDialog
-import com.example.ui.components.ExpressiveGlassSurface
-import com.example.ui.components.ExpressiveSegmentedGroup
-import com.example.ui.theme.palettePreviewSwatches
 import com.example.ui.theme.toComposeShape
 import kotlin.math.roundToInt
 
+/**
+ * Kroma 2026 Settings:
+ * - Single uncluttered screen of essential preferences:
+ *   Fondo, Tema, Forma de iconos, Tamaño, Etiquetas, Launcher predeterminado.
+ * - Secondary tools tucked quietly inside a collapsible "Avanzados" section.
+ * - Authentic Kroma identity (zero references to third-party launchers or OSes).
+ */
 @Composable
 fun KromaStudioOverlay(
     settings: LauncherSettings,
     onClose: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
-    onSelectPalette: (PalettePreset) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSelectGlassStyle: (GlassStyle) -> Unit,
     onSelectWallpaper: (WallpaperPreset) -> Unit,
     onPickCustomWallpaperUri: (String) -> Unit,
-    onSelectHomeLayout: (HomeLayoutMode) -> Unit,
-    onSelectClockStyle: (ClockStyle) -> Unit,
     onSelectIconShape: (IconShapeStyle) -> Unit,
     onSetIconScale: (Float) -> Unit,
     onSetShowHomeLabels: (Boolean) -> Unit,
     onSetThemedIcons: (Boolean) -> Unit,
-    onSelectCategoryBarPos: (CategoryBarPosition) -> Unit,
-    onSelectProfile: (HomeProfile) -> Unit,
-    onSetAutoProfileByTime: (Boolean) -> Unit,
-    onSetShowSmartStack: (Boolean) -> Unit,
-    onSetOneHandedMode: (Boolean) -> Unit,
-    onSetEdgePanelEnabled: (Boolean) -> Unit,
-    onSelectEdgePanelSide: (EdgePanelSide) -> Unit,
-    onSetShowAlphabetIndex: (Boolean) -> Unit,
     onOpenVaultPinSetup: () -> Unit,
-    onCreateFolder: (String) -> Unit,
-    onCycleSwipeDown: () -> Unit,
-    onCycleSwipeUp: () -> Unit,
-    onCycleDoubleTap: () -> Unit,
+    onOpenFocusSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onClose)
 
-    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri ->
-            if (uri != null) {
-                onPickCustomWallpaperUri(uri.toString())
-            }
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onPickCustomWallpaperUri(uri.toString())
         }
-    )
-
-    val scheme = MaterialTheme.colorScheme
-    val glassStyle = settings.glassStyle
-    val backdropAlpha = when (glassStyle) {
-        GlassStyle.LIQUID -> 0.54f
-        GlassStyle.FROSTED -> 0.72f
-        GlassStyle.TONAL -> 0.94f
     }
 
-    Box(
-        contentAlignment = Alignment.TopCenter,
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (showAdvanced) 180f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "advanced_chevron"
+    )
+
+    Surface(
+        color = scheme.surface,
         modifier = modifier
             .fillMaxSize()
-            .background(scheme.surface.copy(alpha = backdropAlpha))
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .testTag("kroma_studio_overlay")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 620.dp)
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Studio Header
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.studio_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = scheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(R.string.studio_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-                ExpressiveGlassSurface(
-                    glassStyle = glassStyle,
-                    shape = CircleShape,
-                    tintColor = scheme.surfaceContainerHigh
-                ) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("studio_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close)
-                        )
-                    }
-                }
-            }
-
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .testTag("studio_list"),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Default Launcher Hero Banner
+                // Editorial Title Header
                 item {
-                    ExpressiveGlassSurface(
-                        glassStyle = glassStyle,
-                        shape = RoundedCornerShape(32.dp),
-                        tintColor = scheme.primaryContainer,
-                        contentColor = scheme.onPrimaryContainer,
-                        alphaOverride = (glassStyle.surfaceAlpha + 0.26f).coerceAtMost(0.94f),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(imageVector = Icons.Rounded.Home, contentDescription = null)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Haz de Kroma tu pantalla principal",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Activa Kroma en los ajustes de inicio de Android para usarlo cada vez que pulses Home.",
-                                style = MaterialTheme.typography.bodySmall
+                                text = stringResource(R.string.studio_title),
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = scheme.onSurface
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = onSetDefaultLauncher,
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier.testTag("studio_default_launcher_button")
-                            ) {
-                                Text(stringResource(R.string.set_default_launcher))
-                            }
-                        }
-                    }
-                }
-
-                // NEW: Efecto Cristal & Translucidez (iOS Liquid Glass × M3 Expressive)
-                item {
-                    StudioSectionCard(
-                        title = "Cristal y translucidez (Liquid Glass)",
-                        glassStyle = glassStyle
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BlurOn,
-                                contentDescription = null,
-                                tint = scheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = glassStyle.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = stringResource(R.string.studio_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant
                             )
                         }
-                        ExpressiveSegmentedGroup(
-                            items = GlassStyle.entries,
-                            selectedItem = settings.glassStyle,
-                            labelOf = { it.label },
-                            glassStyle = glassStyle,
-                            onSelect = onSelectGlassStyle,
-                            tagPrefix = "studio_glass"
-                        )
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onClose()
+                            },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = scheme.surfaceContainerHigh,
+                                contentColor = scheme.onSurface
+                            ),
+                            modifier = Modifier.testTag("studio_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close)
+                            )
+                        }
                     }
                 }
 
-                // Feature 6: Rutinas y Perfiles de Inicio (Trabajo, Noche, Descanso, Libre)
+                // 1. Wallpaper (automatically drives Kroma's single accent color)
                 item {
-                    StudioSectionCard(
-                        title = "Rutinas y perfiles de inicio",
-                        glassStyle = glassStyle
+                    SettingsSectionCard(
+                        title = "Fondo",
+                        subtitle = "El color de acento se adapta al fondo elegido"
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HomeProfile.entries.chunked(2).forEach { pair ->
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    pair.forEach { profile ->
-                                        val selected = settings.activeProfile == profile
-                                        ExpressiveGlassSurface(
-                                            glassStyle = glassStyle,
-                                            shape = RoundedCornerShape(22.dp),
-                                            tintColor = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                                            contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                            alphaOverride = if (selected) 0.90f else (glassStyle.surfaceAlpha + 0.12f).coerceAtMost(0.90f),
-                                            borderWidth = if (selected) 2.dp else 1.dp,
-                                            onClick = { onSelectProfile(profile) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("studio_profile_${profile.name}")
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = profile.icon,
-                                                    contentDescription = profile.label,
-                                                    tint = if (selected) scheme.onPrimaryContainer else scheme.primary,
-                                                    modifier = Modifier.size(20.dp)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            items(WallpaperPreset.entries, key = { it.name }) { preset ->
+                                val selected = settings.wallpaperPreset == preset
+                                WallpaperSwatchItem(
+                                    preset = preset,
+                                    selected = selected,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (preset == WallpaperPreset.CUSTOM_PHOTO) {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(
+                                                    ActivityResultContracts.PickVisualMedia.ImageOnly
                                                 )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Column {
-                                                    Text(
-                                                        text = profile.label,
-                                                        style = MaterialTheme.typography.titleSmall
-                                                    )
-                                                    Text(
-                                                        text = profile.subtitle,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (selected) scheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                                        else scheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
+                                            )
+                                        } else {
+                                            onSelectWallpaper(preset)
                                         }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. Theme Mode
+                item {
+                    SettingsSectionCard(title = "Tema") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                val selected = settings.themeMode == mode
+                                val bg by animateColorAsState(
+                                    targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "theme_bg"
+                                )
+                                val fg by animateColorAsState(
+                                    targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "theme_fg"
+                                )
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectThemeMode(mode)
+                                    },
+                                    shape = CircleShape,
+                                    color = bg,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("studio_theme_${mode.name.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = fg
+                                        )
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            StudioToggleRow(
-                                title = "Cambio automático por horario",
-                                subtitle = "Alterna entre Trabajo, Noche y Descanso según la hora",
-                                checked = settings.autoProfileByTime,
-                                onCheckedChange = onSetAutoProfileByTime
-                            )
                         }
                     }
                 }
 
-                // Features 1, 2, 3, 4, 5: Funciones Inteligentes One UI + Smart Launcher
+                // 3. Icons: Shape, Size & Home Labels
                 item {
-                    StudioSectionCard(
-                        title = "Funciones One UI & Smart Launcher",
-                        glassStyle = glassStyle
-                    ) {
-                        StudioToggleRow(
-                            title = "Pila de Widgets (Smart Stack)",
-                            subtitle = "Tarjeta deslizable en Inicio con Enfoque, Notas, Pulso y Rutinas",
-                            checked = settings.showSmartStack,
-                            onCheckedChange = onSetShowSmartStack
-                        )
-                        StudioToggleRow(
-                            title = "Modo Una Mano inteligente",
-                            subtitle = "Baja los controles y apps a la zona del pulgar al estilo One UI",
-                            checked = settings.oneHandedMode,
-                            onCheckedChange = onSetOneHandedMode
-                        )
-                        StudioToggleRow(
-                            title = "Panel Edge lateral",
-                            subtitle = "Pestaña de cristal con apps favoritas y herramientas exprés",
-                            checked = settings.edgePanelEnabled,
-                            onCheckedChange = onSetEdgePanelEnabled
-                        )
-                        if (settings.edgePanelEnabled) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            ExpressiveSegmentedGroup(
-                                items = EdgePanelSide.entries,
-                                selectedItem = settings.edgePanelSide,
-                                labelOf = { "Borde ${it.label}" },
-                                glassStyle = glassStyle,
-                                onSelect = onSelectEdgePanelSide,
-                                tagPrefix = "studio_edge_side"
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                        StudioToggleRow(
-                            title = "Índice alfabético A–Z en el cajón",
-                            subtitle = "Salto instantáneo por inicial al ordenar alfabéticamente",
-                            checked = settings.showAlphabetIndex,
-                            onCheckedChange = onSetShowAlphabetIndex
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            FilledTonalButton(
-                                onClick = onOpenVaultPinSetup,
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("studio_vault_pin_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (settings.vaultPin.isEmpty()) "PIN Bóveda" else "Cambiar PIN"
-                                )
-                            }
-
-                            FilledTonalButton(
-                                onClick = { showCreateFolderDialog = true },
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("studio_create_folder_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CreateNewFolder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Nueva carpeta")
-                            }
-                        }
-                    }
-                }
-
-                // 1. Atmósfera de color & Tema
-                item {
-                    StudioSectionCard(title = "Atmósfera de color", glassStyle = glassStyle) {
+                    SettingsSectionCard(title = "Iconos") {
+                        // Shape row
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(PalettePreset.entries) { preset ->
-                                val selected = settings.palettePreset == preset
-                                val swatches = palettePreviewSwatches(preset)
-                                ExpressiveGlassSurface(
-                                    glassStyle = glassStyle,
-                                    shape = RoundedCornerShape(24.dp),
-                                    tintColor = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                                    contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                    alphaOverride = if (selected) 0.90f else (glassStyle.surfaceAlpha + 0.14f).coerceAtMost(0.90f),
-                                    borderWidth = if (selected) 2.dp else 1.dp,
-                                    onClick = { onSelectPalette(preset) },
-                                    modifier = Modifier.testTag("studio_palette_${preset.name}")
+                            items(IconShapeStyle.entries, key = { it.name }) { style ->
+                                val selected = settings.iconShapeStyle == style
+                                val bg by animateColorAsState(
+                                    targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "shape_bg"
+                                )
+                                val fg by animateColorAsState(
+                                    targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "shape_fg"
+                                )
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectIconShape(style)
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = bg,
+                                    modifier = Modifier
+                                        .testTag("studio_shape_${style.name.lowercase()}")
                                 ) {
                                     Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                                            swatches.forEach { swatchColor ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(22.dp)
-                                                        .clip(CircleShape)
-                                                        .background(swatchColor)
-                                                        .border(1.5.dp, scheme.surface, CircleShape)
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = preset.label,
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        ExpressiveSegmentedGroup(
-                            items = ThemeMode.entries,
-                            selectedItem = settings.themeMode,
-                            labelOf = { it.label },
-                            glassStyle = glassStyle,
-                            onSelect = onSelectThemeMode,
-                            tagPrefix = "studio_theme"
-                        )
-                    }
-                }
-
-                // 2. Fondos de pantalla
-                item {
-                    StudioSectionCard(title = "Fondos expresivos", glassStyle = glassStyle) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(
-                                listOf(
-                                    WallpaperPreset.TERRACOTA_ART to R.drawable.img_wall_terracota_1797861705523,
-                                    WallpaperPreset.BOSQUE_ART to R.drawable.img_wall_bosque_1797861709630,
-                                    WallpaperPreset.COBALTO_ART to R.drawable.img_wall_cobalto_1797861710161
-                                )
-                            ) { (preset, resId) ->
-                                val selected = settings.wallpaperPreset == preset
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 86.dp, height = 128.dp)
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) scheme.primary else scheme.outlineVariant,
-                                            shape = RoundedCornerShape(22.dp)
-                                        )
-                                        .clickable { onSelectWallpaper(preset) }
-                                        .testTag("studio_wall_${preset.name}")
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = resId),
-                                        contentDescription = preset.label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    if (selected) {
                                         Box(
-                                            contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(6.dp)
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(scheme.primary)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = scheme.onPrimary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = preset.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = scheme.onSurface,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(6.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(scheme.surface.copy(alpha = 0.78f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            item {
-                                val selected = settings.wallpaperPreset == WallpaperPreset.DYNAMIC_MESH
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(width = 86.dp, height = 128.dp)
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(scheme.primaryContainer, scheme.secondaryContainer, scheme.tertiaryContainer)
-                                            )
+                                                .size(28.dp)
+                                                .clip(style.toComposeShape())
+                                                .background(if (selected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.35f))
                                         )
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) scheme.primary else scheme.outlineVariant,
-                                            shape = RoundedCornerShape(22.dp)
-                                        )
-                                        .clickable { onSelectWallpaper(WallpaperPreset.DYNAMIC_MESH) }
-                                        .testTag("studio_wall_DYNAMIC_MESH")
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = scheme.onPrimaryContainer
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
                                         Text(
-                                            text = "Aura Viva",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = scheme.onPrimaryContainer
-                                        )
-                                    }
-                                }
-                            }
-
-                            item {
-                                val selected = settings.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(width = 86.dp, height = 128.dp)
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(scheme.surfaceContainerHigh.copy(alpha = 0.78f))
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) scheme.primary else scheme.outlineVariant,
-                                            shape = RoundedCornerShape(22.dp)
-                                        )
-                                        .clickable {
-                                            photoPickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        }
-                                        .testTag("studio_wall_custom_photo")
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                                            contentDescription = "Elegir foto",
-                                            tint = scheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "Tu Foto",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = scheme.onSurface
+                                            text = style.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = fg
                                         )
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                // 3. Disposición de Inicio (Smart Launcher Engine)
-                item {
-                    StudioSectionCard(title = "Motor de inicio (Smart Layout)", glassStyle = glassStyle) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HomeLayoutMode.entries.chunked(2).forEach { pair ->
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    pair.forEach { mode ->
-                                        val selected = settings.homeLayoutMode == mode
-                                        ExpressiveGlassSurface(
-                                            glassStyle = glassStyle,
-                                            shape = RoundedCornerShape(24.dp),
-                                            tintColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh,
-                                            contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
-                                            alphaOverride = if (selected) 0.90f else (glassStyle.surfaceAlpha + 0.12f).coerceAtMost(0.90f),
-                                            borderWidth = if (selected) 2.dp else 1.dp,
-                                            onClick = { onSelectHomeLayout(mode) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("studio_layout_${mode.name}")
-                                        ) {
-                                            Column(modifier = Modifier.padding(14.dp)) {
-                                                Text(
-                                                    text = mode.label,
-                                                    style = MaterialTheme.typography.titleMedium
-                                                )
-                                                Text(
-                                                    text = mode.subtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.85f)
-                                                    else scheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                // 4. Reloj Expresivo
-                item {
-                    StudioSectionCard(title = "Reloj expresivo", glassStyle = glassStyle) {
-                        ExpressiveSegmentedGroup(
-                            items = ClockStyle.entries,
-                            selectedItem = settings.clockStyle,
-                            labelOf = { it.label },
-                            glassStyle = glassStyle,
-                            onSelect = onSelectClockStyle,
-                            tagPrefix = "studio_clock"
-                        )
-                    }
-                }
-
-                // 5. Iconos Expresivos
-                item {
-                    StudioSectionCard(title = "Forma y estilo de iconos", glassStyle = glassStyle) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(IconShapeStyle.entries) { style ->
-                                val selected = settings.iconShapeStyle == style
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .clickable { onSelectIconShape(style) }
-                                        .padding(6.dp)
-                                        .testTag("studio_shape_${style.name}")
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(style.toComposeShape())
-                                            .background(if (selected) scheme.primary else scheme.surfaceContainerHighest.copy(alpha = 0.72f))
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = scheme.onPrimary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = style.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) scheme.primary else scheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
+                        // Icon size slider
+                        val percent = (settings.iconScale * 100f).roundToInt()
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Tamaño de iconos", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "${(settings.iconScale * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "Tamaño",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                text = "$percent%",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = scheme.primary
                             )
                         }
                         Slider(
                             value = settings.iconScale,
                             onValueChange = onSetIconScale,
-                            valueRange = 0.85f..1.2f
+                            valueRange = 0.85f..1.15f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = scheme.primary,
+                                activeTrackColor = scheme.primary,
+                                inactiveTrackColor = scheme.surfaceContainerHighest
+                            ),
+                            modifier = Modifier.testTag("studio_icon_scale_slider")
                         )
 
-                        StudioToggleRow(
-                            title = "Etiquetas en pantalla de inicio",
-                            subtitle = "Muestra los nombres bajo los iconos",
+                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+
+                        // Labels toggle
+                        SettingsToggleRow(
+                            title = "Etiquetas en inicio",
+                            subtitle = "Mostrar nombres debajo de los iconos",
                             checked = settings.showHomeLabels,
-                            onCheckedChange = onSetShowHomeLabels
-                        )
-                        StudioToggleRow(
-                            title = "Iconos tematizados Material You",
-                            subtitle = "Aplica armonía tonal expresiva a tus iconos",
-                            checked = settings.themedIcons,
-                            onCheckedChange = onSetThemedIcons
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetShowHomeLabels(it)
+                            },
+                            testTagName = "studio_show_labels_switch"
                         )
                     }
                 }
 
-                // 6. Barra de Categorías
+                // 4. Default Launcher Action
                 item {
-                    StudioSectionCard(title = "Barra de categorías del cajón", glassStyle = glassStyle) {
-                        ExpressiveSegmentedGroup(
-                            items = CategoryBarPosition.entries,
-                            selectedItem = settings.categoryBarPosition,
-                            labelOf = { it.label },
-                            glassStyle = glassStyle,
-                            onSelect = onSelectCategoryBarPos,
-                            tagPrefix = "studio_catbar"
-                        )
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSetDefaultLauncher()
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        color = scheme.primaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("studio_default_launcher_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Home,
+                                contentDescription = null,
+                                tint = scheme.onPrimaryContainer
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.set_default_launcher),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = scheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Abre los ajustes de pantalla de inicio de Android",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = scheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
 
-                // 7. Gestos en Inicio
+                // 5. Collapsible Advanced Section
                 item {
-                    StudioSectionCard(title = "Gestos inteligentes en inicio", glassStyle = glassStyle) {
-                        GestureRow(
-                            gestureLabel = "Deslizar hacia abajo",
-                            action = settings.swipeDownAction,
-                            glassStyle = glassStyle,
-                            onClick = onCycleSwipeDown
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        GestureRow(
-                            gestureLabel = "Deslizar hacia arriba",
-                            action = settings.swipeUpAction,
-                            glassStyle = glassStyle,
-                            onClick = onCycleSwipeUp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        GestureRow(
-                            gestureLabel = "Doble toque en fondo",
-                            action = settings.doubleTapAction,
-                            glassStyle = glassStyle,
-                            onClick = onCycleDoubleTap
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = scheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAdvanced = !showAdvanced
+                                    }
+                                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                                    .testTag("studio_advanced_toggle"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Avanzados",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = scheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.rotate(chevronRotation)
+                                )
+                            }
+
+                            AnimatedVisibility(visible = showAdvanced) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+
+                                    SettingsToggleRow(
+                                        title = "Iconos monocromáticos",
+                                        subtitle = "Tiñe los iconos con el color del fondo",
+                                        checked = settings.themedIcons,
+                                        onCheckedChange = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSetThemedIcons(it)
+                                        },
+                                        testTagName = "studio_themed_icons_switch"
+                                    )
+
+                                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+
+                                    AdvancedActionRow(
+                                        icon = Icons.Rounded.Lock,
+                                        title = "Bóveda con PIN",
+                                        subtitle = if (settings.vaultPin.length == 4) {
+                                            "PIN activo · pulsa para cambiar"
+                                        } else {
+                                            "Protege apps ocultas con PIN"
+                                        },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onOpenVaultPinSetup()
+                                        },
+                                        testTagName = "studio_vault_pin_button"
+                                    )
+
+                                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+
+                                    AdvancedActionRow(
+                                        icon = Icons.Rounded.Timer,
+                                        title = "Centro de Enfoque",
+                                        subtitle = "También accesible deslizando a la derecha en inicio",
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onOpenFocusSheet()
+                                        },
+                                        testTagName = "studio_open_focus_button"
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(16.dp)) }
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
             }
         }
-    }
-
-    if (showCreateFolderDialog) {
-        CreateFolderDialog(
-            onDismiss = { showCreateFolderDialog = false },
-            onConfirm = { name ->
-                onCreateFolder(name)
-                showCreateFolderDialog = false
-            }
-        )
     }
 }
 
 @Composable
-private fun StudioSectionCard(
+private fun SettingsSectionCard(
     title: String,
-    glassStyle: GlassStyle,
+    subtitle: String? = null,
     content: @Composable () -> Unit
 ) {
-    ExpressiveGlassSurface(
-        glassStyle = glassStyle,
-        shape = RoundedCornerShape(30.dp),
-        tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSurface
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
+            }
             content()
         }
     }
 }
 
 @Composable
-private fun StudioToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+private fun WallpaperSwatchItem(
+    preset: WallpaperPreset,
+    selected: Boolean,
+    onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val scheme = MaterialTheme.colorScheme
+    val gradient = when (preset) {
+        WallpaperPreset.TERRACOTA_ART -> listOf(Color(0xFF42221B), Color(0xFFD97254))
+        WallpaperPreset.BOSQUE_ART -> listOf(Color(0xFF173127), Color(0xFF5FA686))
+        WallpaperPreset.COBALTO_ART -> listOf(Color(0xFF172742), Color(0xFF6B9AE8))
+        WallpaperPreset.DYNAMIC_MESH -> listOf(Color(0xFF2B1D3B), Color(0xFFB58AE0))
+        WallpaperPreset.CUSTOM_PHOTO -> listOf(scheme.surfaceContainerHighest, scheme.primaryContainer)
+    }
+    val label = when (preset) {
+        WallpaperPreset.DYNAMIC_MESH -> "Aura"
+        WallpaperPreset.CUSTOM_PHOTO -> "Tu foto"
+        else -> preset.label
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(4.dp)
+            .testTag("studio_wallpaper_${preset.name.lowercase()}")
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Box(
+            modifier = Modifier
+                .size(width = 68.dp, height = 88.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(gradient)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (preset == WallpaperPreset.CUSTOM_PHOTO && !selected) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    tint = scheme.onSurface
+                )
+            }
+            if (selected) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.primary
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = scheme.onPrimary,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(16.dp)
+                    )
+                }
+            }
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) scheme.primary else scheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
-private fun GestureRow(
-    gestureLabel: String,
-    action: GestureAction,
-    glassStyle: GlassStyle,
-    onClick: () -> Unit
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTagName: String
 ) {
     val scheme = MaterialTheme.colorScheme
-    ExpressiveGlassSurface(
-        glassStyle = glassStyle,
-        shape = RoundedCornerShape(20.dp),
-        tintColor = scheme.surfaceContainerHigh,
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Gesture,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = gestureLabel, style = MaterialTheme.typography.labelLarge)
-                Text(
-                    text = action.label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.primary
-                )
-            }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Cambiar",
-                style = MaterialTheme.typography.labelMedium,
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
         }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTagName)
+        )
+    }
+}
+
+@Composable
+private fun AdvancedActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTagName: String
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp)
+            .testTag(testTagName),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant
+        )
     }
 }

@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
 
             KromaTheme(
                 palettePreset = uiState.settings.palettePreset,
+                wallpaperPreset = uiState.settings.wallpaperPreset,
                 themeMode = uiState.settings.themeMode
             ) {
                 KromaLauncherRoot(viewModel = launcherViewModel)

@@ -5,234 +5,251 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.example.model.PalettePreset
+import com.example.model.WallpaperPreset
 
-// 1. Terracota Solar (Warm Clay Coral + Marigold + Deep Espresso)
+/**
+ * Single-accent monochromatic Material 3 Expressive tonal palettes derived directly from each wallpaper.
+ * No competing secondary/tertiary hues — secondary and tertiary stay strictly tonal siblings of primary.
+ */
+
+// 1. Terracota (Warm Clay single accent)
 val TerracotaLight = lightColorScheme(
-    primary = Color(0xFFB8431F),
+    primary = Color(0xFFA64628),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFDBD0),
-    onPrimaryContainer = Color(0xFF3E0D00),
-    secondary = Color(0xFF8C5C00),
+    primaryContainer = Color(0xFFF6DDD4),
+    onPrimaryContainer = Color(0xFF391105),
+    secondary = Color(0xFF7A594E),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFDEA8),
-    onSecondaryContainer = Color(0xFF2D1B00),
-    tertiary = Color(0xFF5D5392),
+    secondaryContainer = Color(0xFFF3E2DC),
+    onSecondaryContainer = Color(0xFF2D1710),
+    tertiary = Color(0xFF8C5A4B),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE5DEFF),
-    onTertiaryContainer = Color(0xFF1A0D4A),
-    background = Color(0xFFFFF8F5),
-    onBackground = Color(0xFF231917),
-    surface = Color(0xFFFFF8F5),
-    onSurface = Color(0xFF231917),
-    surfaceVariant = Color(0xFFF6DDD5),
-    onSurfaceVariant = Color(0xFF53433E),
+    tertiaryContainer = Color(0xFFF4E4DF),
+    onTertiaryContainer = Color(0xFF341810),
+    background = Color(0xFFFCF7F5),
+    onBackground = Color(0xFF1F1917),
+    surface = Color(0xFFFCF7F5),
+    onSurface = Color(0xFF1F1917),
+    surfaceVariant = Color(0xFFF1E3DE),
+    onSurfaceVariant = Color(0xFF534540),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFF1EC),
-    surfaceContainer = Color(0xFFFCE7E0),
-    surfaceContainerHigh = Color(0xFFF5DDD5),
-    surfaceContainerHighest = Color(0xFFEED3CA),
-    outline = Color(0xFF86736D),
-    outlineVariant = Color(0xFFD9C2BA)
+    surfaceContainerLow = Color(0xFFF7EFEA),
+    surfaceContainer = Color(0xFFF2E7E2),
+    surfaceContainerHigh = Color(0xFFECDFDA),
+    surfaceContainerHighest = Color(0xFFE5D7D1),
+    outline = Color(0xFF857570),
+    outlineVariant = Color(0xFFD8C6BF)
 )
 
 val TerracotaDark = darkColorScheme(
-    primary = Color(0xFFFFB59D),
-    onPrimary = Color(0xFF631900),
-    primaryContainer = Color(0xFF932D0C),
-    onPrimaryContainer = Color(0xFFFFDBD0),
-    secondary = Color(0xFFFFC25B),
-    onSecondary = Color(0xFF492E00),
-    secondaryContainer = Color(0xFF6A4400),
-    onSecondaryContainer = Color(0xFFFFDEA8),
-    tertiary = Color(0xFFC8BFFF),
-    onTertiary = Color(0xFF2F2460),
-    tertiaryContainer = Color(0xFF453B78),
-    onTertiaryContainer = Color(0xFFE5DEFF),
-    background = Color(0xFF1A110E),
-    onBackground = Color(0xFFF5DED7),
-    surface = Color(0xFF1A110E),
-    onSurface = Color(0xFFF5DED7),
-    surfaceVariant = Color(0xFF53433E),
-    onSurfaceVariant = Color(0xFFD9C2BA),
-    surfaceContainerLowest = Color(0xFF140C09),
-    surfaceContainerLow = Color(0xFF231916),
-    surfaceContainer = Color(0xFF271D1A),
-    surfaceContainerHigh = Color(0xFF322724),
-    surfaceContainerHighest = Color(0xFF3E322E),
-    outline = Color(0xFFA18C85),
-    outlineVariant = Color(0xFF53433E)
+    primary = Color(0xFFECA086),
+    onPrimary = Color(0xFF4B1807),
+    primaryContainer = Color(0xFF6B2A15),
+    onPrimaryContainer = Color(0xFFFFDFD5),
+    secondary = Color(0xFFD4B5AA),
+    onSecondary = Color(0xFF3A241D),
+    secondaryContainer = Color(0xFF4E352D),
+    onSecondaryContainer = Color(0xFFF3DFD8),
+    tertiary = Color(0xFFCBB0A7),
+    onTertiary = Color(0xFF34221C),
+    tertiaryContainer = Color(0xFF442F28),
+    onTertiaryContainer = Color(0xFFECDAD4),
+    background = Color(0xFF15100E),
+    onBackground = Color(0xFFF1E4DF),
+    surface = Color(0xFF15100E),
+    onSurface = Color(0xFFF1E4DF),
+    surfaceVariant = Color(0xFF4C3F3B),
+    onSurfaceVariant = Color(0xFFCBB9B2),
+    surfaceContainerLowest = Color(0xFF100C0A),
+    surfaceContainerLow = Color(0xFF1E1715),
+    surfaceContainer = Color(0xFF241C1A),
+    surfaceContainerHigh = Color(0xFF2E2522),
+    surfaceContainerHighest = Color(0xFF392F2C),
+    outline = Color(0xFF94837D),
+    outlineVariant = Color(0xFF4A3D39)
 )
 
-// 2. Bosque Eléctrico (Botanical Emerald + Chartreuse Lime + Pine)
+// 2. Bosque (Botanical Sage single accent)
 val BosqueLight = lightColorScheme(
-    primary = Color(0xFF1B6D44),
+    primary = Color(0xFF286845),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFA7F5C0),
-    onPrimaryContainer = Color(0xFF002111),
-    secondary = Color(0xFF5B6600),
+    primaryContainer = Color(0xFFD2EBD9),
+    onPrimaryContainer = Color(0xFF062313),
+    secondary = Color(0xFF526659),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDFEE67),
-    onSecondaryContainer = Color(0xFF1A1E00),
-    tertiary = Color(0xFF006879),
+    secondaryContainer = Color(0xFFDDEAE1),
+    onSecondaryContainer = Color(0xFF122118),
+    tertiary = Color(0xFF456654),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFAEEBFF),
-    onTertiaryContainer = Color(0xFF001F26),
-    background = Color(0xFFF4FBF5),
+    tertiaryContainer = Color(0xFFD7E8DE),
+    onTertiaryContainer = Color(0xFF0E2117),
+    background = Color(0xFFF5FAF6),
     onBackground = Color(0xFF161D18),
-    surface = Color(0xFFF4FBF5),
+    surface = Color(0xFFF5FAF6),
     onSurface = Color(0xFF161D18),
-    surfaceVariant = Color(0xFFDCE6DC),
-    onSurfaceVariant = Color(0xFF404941),
+    surfaceVariant = Color(0xFFDDE7E0),
+    onSurfaceVariant = Color(0xFF414C44),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEEF6EF),
-    surfaceContainer = Color(0xFFE7F0E9),
-    surfaceContainerHigh = Color(0xFFE0EAE2),
-    surfaceContainerHighest = Color(0xFFD9E4DB),
-    outline = Color(0xFF707A71),
-    outlineVariant = Color(0xFFC0C9C0)
+    surfaceContainerLow = Color(0xFFEEF5F0),
+    surfaceContainer = Color(0xFFE7EFE9),
+    surfaceContainerHigh = Color(0xFFE0E9E2),
+    surfaceContainerHighest = Color(0xFFD8E3DB),
+    outline = Color(0xFF707C73),
+    outlineVariant = Color(0xFFC0CCC3)
 )
 
 val BosqueDark = darkColorScheme(
-    primary = Color(0xFF8BD8A5),
-    onPrimary = Color(0xFF00391F),
-    primaryContainer = Color(0xFF00522F),
-    onPrimaryContainer = Color(0xFFA7F5C0),
-    secondary = Color(0xFFC4D34E),
-    onSecondary = Color(0xFF2E3500),
-    secondaryContainer = Color(0xFF444D00),
-    onSecondaryContainer = Color(0xFFDFEE67),
-    tertiary = Color(0xFF83D3E6),
-    onTertiary = Color(0xFF003640),
-    tertiaryContainer = Color(0xFF004E5C),
-    onTertiaryContainer = Color(0xFFAEEBFF),
-    background = Color(0xFF0E1510),
-    onBackground = Color(0xFFDDE5DD),
-    surface = Color(0xFF0E1510),
-    onSurface = Color(0xFFDDE5DD),
-    surfaceVariant = Color(0xFF404941),
-    onSurfaceVariant = Color(0xFFC0C9C0),
-    surfaceContainerLowest = Color(0xFF09100B),
+    primary = Color(0xFF8FD4A8),
+    onPrimary = Color(0xFF04381E),
+    primaryContainer = Color(0xFF155132),
+    onPrimaryContainer = Color(0xFFD2EBD9),
+    secondary = Color(0xFFB4C9BA),
+    onSecondary = Color(0xFF203327),
+    secondaryContainer = Color(0xFF33473A),
+    onSecondaryContainer = Color(0xFFDDEAE1),
+    tertiary = Color(0xFFA9C3B2),
+    onTertiary = Color(0xFF1B2E22),
+    tertiaryContainer = Color(0xFF2C4034),
+    onTertiaryContainer = Color(0xFFD4E5DA),
+    background = Color(0xFF0E1410),
+    onBackground = Color(0xFFE0E8E2),
+    surface = Color(0xFF0E1410),
+    onSurface = Color(0xFFE0E8E2),
+    surfaceVariant = Color(0xFF3E4941),
+    onSurfaceVariant = Color(0xFFBBC7BE),
+    surfaceContainerLowest = Color(0xFF090E0B),
     surfaceContainerLow = Color(0xFF161D18),
-    surfaceContainer = Color(0xFF1A211C),
-    surfaceContainerHigh = Color(0xFF242C26),
-    surfaceContainerHighest = Color(0xFF2F3731),
-    outline = Color(0xFF8A938A),
-    outlineVariant = Color(0xFF404941)
+    surfaceContainer = Color(0xFF1C231E),
+    surfaceContainerHigh = Color(0xFF252E28),
+    surfaceContainerHighest = Color(0xFF303933),
+    outline = Color(0xFF869289),
+    outlineVariant = Color(0xFF3E4941)
 )
 
-// 3. Cobalto Pop (Electric Ultramarine + Tangerine + Ink)
+// 3. Cobalto (Mineral Slate Blue single accent)
 val CobaltoLight = lightColorScheme(
-    primary = Color(0xFF234AE8),
+    primary = Color(0xFF3352B8),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDDE1FF),
-    onPrimaryContainer = Color(0xFF00115A),
-    secondary = Color(0xFFB74E00),
+    primaryContainer = Color(0xFFDCE3FA),
+    onPrimaryContainer = Color(0xFF091B57),
+    secondary = Color(0xFF565E78),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFDBC8),
-    onSecondaryContainer = Color(0xFF3C1600),
-    tertiary = Color(0xFF7E3BA3),
+    secondaryContainer = Color(0xFFE1E5F3),
+    onSecondaryContainer = Color(0xFF171E33),
+    tertiary = Color(0xFF4A5985),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFF6D9FF),
-    onTertiaryContainer = Color(0xFF30004B),
-    background = Color(0xFFFAF9FF),
-    onBackground = Color(0xFF191B24),
-    surface = Color(0xFFFAF9FF),
-    onSurface = Color(0xFF191B24),
-    surfaceVariant = Color(0xFFE1E2F1),
-    onSurfaceVariant = Color(0xFF444653),
+    tertiaryContainer = Color(0xFFDCE2F5),
+    onTertiaryContainer = Color(0xFF121C3A),
+    background = Color(0xFFF8F9FD),
+    onBackground = Color(0xFF181B23),
+    surface = Color(0xFFF8F9FD),
+    onSurface = Color(0xFF181B23),
+    surfaceVariant = Color(0xFFE0E3F0),
+    onSurfaceVariant = Color(0xFF454856),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF3F3FD),
-    surfaceContainer = Color(0xFFEDEDF8),
-    surfaceContainerHigh = Color(0xFFE7E7F3),
-    surfaceContainerHighest = Color(0xFFE1E1EE),
-    outline = Color(0xFF747685),
-    outlineVariant = Color(0xFFC5C6D5)
+    surfaceContainerLow = Color(0xFFF1F3FA),
+    surfaceContainer = Color(0xFFEBEEF7),
+    surfaceContainerHigh = Color(0xFFE4E7F2),
+    surfaceContainerHighest = Color(0xFFDDE1EE),
+    outline = Color(0xFF747888),
+    outlineVariant = Color(0xFFC4C8D8)
 )
 
 val CobaltoDark = darkColorScheme(
-    primary = Color(0xFFB8C4FF),
-    onPrimary = Color(0xFF00208D),
-    primaryContainer = Color(0xFF0032C6),
-    onPrimaryContainer = Color(0xFFDDE1FF),
-    secondary = Color(0xFFFFB68B),
-    onSecondary = Color(0xFF612700),
-    secondaryContainer = Color(0xFF8A3900),
-    onSecondaryContainer = Color(0xFFFFDBC8),
-    tertiary = Color(0xFFE8B4FF),
-    onTertiary = Color(0xFF4B0C6F),
-    tertiaryContainer = Color(0xFF652389),
-    onTertiaryContainer = Color(0xFFF6D9FF),
-    background = Color(0xFF0D101B),
-    onBackground = Color(0xFFE3E4F2),
-    surface = Color(0xFF0D101B),
-    onSurface = Color(0xFFE3E4F2),
-    surfaceVariant = Color(0xFF444653),
-    onSurfaceVariant = Color(0xFFC5C6D5),
-    surfaceContainerLowest = Color(0xFF080A14),
-    surfaceContainerLow = Color(0xFF151825),
-    surfaceContainer = Color(0xFF1A1D2B),
-    surfaceContainerHigh = Color(0xFF252837),
-    surfaceContainerHighest = Color(0xFF303343),
-    outline = Color(0xFF8E909F),
-    outlineVariant = Color(0xFF444653)
+    primary = Color(0xFFAEC0FF),
+    onPrimary = Color(0xFF0D236B),
+    primaryContainer = Color(0xFF213C92),
+    onPrimaryContainer = Color(0xFFDCE3FA),
+    secondary = Color(0xFFBDC3DA),
+    onSecondary = Color(0xFF272E44),
+    secondaryContainer = Color(0xFF394058),
+    onSecondaryContainer = Color(0xFFE0E4F4),
+    tertiary = Color(0xFFB3BCD8),
+    onTertiary = Color(0xFF202944),
+    tertiaryContainer = Color(0xFF323C59),
+    onTertiaryContainer = Color(0xFFD9E0F6),
+    background = Color(0xFF0E111A),
+    onBackground = Color(0xFFE2E5F0),
+    surface = Color(0xFF0E111A),
+    onSurface = Color(0xFFE2E5F0),
+    surfaceVariant = Color(0xFF404454),
+    onSurfaceVariant = Color(0xFFC1C5D5),
+    surfaceContainerLowest = Color(0xFF090B12),
+    surfaceContainerLow = Color(0xFF161A26),
+    surfaceContainer = Color(0xFF1B202E),
+    surfaceContainerHigh = Color(0xFF252A3A),
+    surfaceContainerHighest = Color(0xFF303647),
+    outline = Color(0xFF8B90A1),
+    outlineVariant = Color(0xFF404454)
 )
 
-// 4. Orquídea Neo (Expressive Magenta-Plum + Fresh Mint + Velvet)
+// 4. Orquídea (Velvet Plum single accent)
 val OrquideaLight = lightColorScheme(
-    primary = Color(0xFFA71F79),
+    primary = Color(0xFF8B3B66),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFD8EB),
-    onPrimaryContainer = Color(0xFF3C0029),
-    secondary = Color(0xFF006B58),
+    primaryContainer = Color(0xFFF6DCE9),
+    onPrimaryContainer = Color(0xFF380923),
+    secondary = Color(0xFF6D5762),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF89F8DC),
-    onSecondaryContainer = Color(0xFF002019),
-    tertiary = Color(0xFF8E4D00),
+    secondaryContainer = Color(0xFFF0E1E8),
+    onSecondaryContainer = Color(0xFF26171F),
+    tertiary = Color(0xFF7B5469),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDCBE),
-    onTertiaryContainer = Color(0xFF2E1500),
-    background = Color(0xFFFFF8F9),
-    onBackground = Color(0xFF22191E),
-    surface = Color(0xFFFFF8F9),
-    onSurface = Color(0xFF22191E),
-    surfaceVariant = Color(0xFFF3DDE7),
-    onSurfaceVariant = Color(0xFF52434B),
+    tertiaryContainer = Color(0xFFF2DFEA),
+    onTertiaryContainer = Color(0xFF2F1423),
+    background = Color(0xFFFCF8FA),
+    onBackground = Color(0xFF201A1D),
+    surface = Color(0xFFFCF8FA),
+    onSurface = Color(0xFF201A1D),
+    surfaceVariant = Color(0xFFEFE0E8),
+    onSurfaceVariant = Color(0xFF50434A),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFEFF6),
-    surfaceContainer = Color(0xFFFCE6F0),
-    surfaceContainerHigh = Color(0xFFF6DEE9),
-    surfaceContainerHighest = Color(0xFFEFD6E2),
-    outline = Color(0xFF85737B),
-    outlineVariant = Color(0xFFD7C1CB)
+    surfaceContainerLow = Color(0xFFF6EEF2),
+    surfaceContainer = Color(0xFFF1E7EC),
+    surfaceContainerHigh = Color(0xFFEBE0E6),
+    surfaceContainerHighest = Color(0xFFE4D8DF),
+    outline = Color(0xFF82737B),
+    outlineVariant = Color(0xFFD5C4CC)
 )
 
 val OrquideaDark = darkColorScheme(
-    primary = Color(0xFFFFAEDB),
-    onPrimary = Color(0xFF630046),
-    primaryContainer = Color(0xFF870060),
-    onPrimaryContainer = Color(0xFFFFD8EB),
-    secondary = Color(0xFF6BDBBF),
-    onSecondary = Color(0xFF00382D),
-    secondaryContainer = Color(0xFF005142),
-    onSecondaryContainer = Color(0xFF89F8DC),
-    tertiary = Color(0xFFFFB870),
-    onTertiary = Color(0xFF4C2700),
-    tertiaryContainer = Color(0xFF6C3A00),
-    onTertiaryContainer = Color(0xFFFFDCBE),
-    background = Color(0xFF181017),
-    onBackground = Color(0xFFF1DFE8),
-    surface = Color(0xFF181017),
-    onSurface = Color(0xFFF1DFE8),
-    surfaceVariant = Color(0xFF52434B),
-    onSurfaceVariant = Color(0xFFD7C1CB),
-    surfaceContainerLowest = Color(0xFF120B11),
-    surfaceContainerLow = Color(0xFF211820),
-    surfaceContainer = Color(0xFF261C24),
-    surfaceContainerHigh = Color(0xFF31272F),
-    surfaceContainerHighest = Color(0xFF3C313A),
-    outline = Color(0xFF9F8C95),
-    outlineVariant = Color(0xFF52434B)
+    primary = Color(0xFFE8A8C8),
+    onPrimary = Color(0xFF4D1434),
+    primaryContainer = Color(0xFF6C264C),
+    onPrimaryContainer = Color(0xFFF6DCE9),
+    secondary = Color(0xFFD1BCC7),
+    onSecondary = Color(0xFF382730),
+    secondaryContainer = Color(0xFF4D3A44),
+    onSecondaryContainer = Color(0xFFF0E1E8),
+    tertiary = Color(0xFFCBB4C1),
+    onTertiary = Color(0xFF33222B),
+    tertiaryContainer = Color(0xFF46333E),
+    onTertiaryContainer = Color(0xFFEEDBE6),
+    background = Color(0xFF161014),
+    onBackground = Color(0xFFEFE1E8),
+    surface = Color(0xFF161014),
+    onSurface = Color(0xFFEFE1E8),
+    surfaceVariant = Color(0xFF4A3D44),
+    onSurfaceVariant = Color(0xFFCBBAC3),
+    surfaceContainerLowest = Color(0xFF100B0E),
+    surfaceContainerLow = Color(0xFF1F171C),
+    surfaceContainer = Color(0xFF251C21),
+    surfaceContainerHigh = Color(0xFF2F252B),
+    surfaceContainerHighest = Color(0xFF3A3036),
+    outline = Color(0xFF93838C),
+    outlineVariant = Color(0xFF4A3D44)
 )
+
+fun effectivePaletteForWallpaper(
+    wallpaperPreset: WallpaperPreset,
+    fallback: PalettePreset
+): PalettePreset = when (wallpaperPreset) {
+    WallpaperPreset.TERRACOTA_ART -> PalettePreset.TERRACOTA
+    WallpaperPreset.BOSQUE_ART -> PalettePreset.BOSQUE
+    WallpaperPreset.COBALTO_ART -> PalettePreset.COBALTO
+    WallpaperPreset.DYNAMIC_MESH -> fallback
+    WallpaperPreset.CUSTOM_PHOTO -> PalettePreset.DINAMICO
+}
 
 fun paletteColorScheme(preset: PalettePreset, darkTheme: Boolean): ColorScheme =
     when (preset) {
@@ -240,14 +257,14 @@ fun paletteColorScheme(preset: PalettePreset, darkTheme: Boolean): ColorScheme =
         PalettePreset.BOSQUE -> if (darkTheme) BosqueDark else BosqueLight
         PalettePreset.COBALTO -> if (darkTheme) CobaltoDark else CobaltoLight
         PalettePreset.ORQUIDEA -> if (darkTheme) OrquideaDark else OrquideaLight
-        PalettePreset.DINAMICO -> if (darkTheme) CobaltoDark else CobaltoLight
+        PalettePreset.DINAMICO -> if (darkTheme) TerracotaDark else TerracotaLight
     }
 
 fun palettePreviewSwatches(preset: PalettePreset): List<Color> =
     when (preset) {
-        PalettePreset.TERRACOTA -> listOf(Color(0xFFB8431F), Color(0xFFFFC25B), Color(0xFF5D5392))
-        PalettePreset.BOSQUE -> listOf(Color(0xFF1B6D44), Color(0xFFC4D34E), Color(0xFF006879))
-        PalettePreset.COBALTO -> listOf(Color(0xFF234AE8), Color(0xFFFF9248), Color(0xFF7E3BA3))
-        PalettePreset.ORQUIDEA -> listOf(Color(0xFFA71F79), Color(0xFF6BDBBF), Color(0xFFFFB870))
-        PalettePreset.DINAMICO -> listOf(Color(0xFF6750A4), Color(0xFF00A693), Color(0xFFFF7A59))
+        PalettePreset.TERRACOTA -> listOf(Color(0xFFA64628), Color(0xFFECA086))
+        PalettePreset.BOSQUE -> listOf(Color(0xFF286845), Color(0xFF8FD4A8))
+        PalettePreset.COBALTO -> listOf(Color(0xFF3352B8), Color(0xFFAEC0FF))
+        PalettePreset.ORQUIDEA -> listOf(Color(0xFF8B3B66), Color(0xFFE8A8C8))
+        PalettePreset.DINAMICO -> listOf(Color(0xFF5E6A85), Color(0xFFB8C4DC))
     }

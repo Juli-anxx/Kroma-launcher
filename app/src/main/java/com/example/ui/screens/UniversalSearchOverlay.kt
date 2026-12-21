@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
+import android.graphics.Rect
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +34,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,15 +57,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppInfo
-import com.example.model.GlassStyle
 import com.example.model.IconShapeStyle
 import com.example.model.QuickSystemAction
 import com.example.ui.components.ExpressiveAppIcon
-import com.example.ui.components.ExpressiveGlassSurface
-import com.example.ui.theme.ExpressiveCloverShape
-import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.toComposeShape
 
+/**
+ * Clean tonal Material 3 Expressive Universal Search opened via swipe-down gesture on Home.
+ * Single accent color, zero bright glass borders, instant app filtering + math + web fallback.
+ */
 @Composable
 fun UniversalSearchOverlay(
     query: String,
@@ -73,9 +75,8 @@ fun UniversalSearchOverlay(
     recentApps: List<AppInfo>,
     iconShapeStyle: IconShapeStyle,
     themedIcons: Boolean,
-    glassStyle: GlassStyle,
     onQueryChange: (String) -> Unit,
-    onLaunchApp: (AppInfo) -> Unit,
+    onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
     onExecuteAction: (String) -> Unit,
     onWebSearch: (String) -> Unit,
@@ -90,17 +91,12 @@ fun UniversalSearchOverlay(
     }
 
     val scheme = MaterialTheme.colorScheme
-    val backdropAlpha = when (glassStyle) {
-        GlassStyle.LIQUID -> 0.56f
-        GlassStyle.FROSTED -> 0.72f
-        GlassStyle.TONAL -> 0.92f
-    }
 
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxSize()
-            .background(scheme.surface.copy(alpha = backdropAlpha))
+            .background(scheme.surface.copy(alpha = 0.96f))
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -110,121 +106,120 @@ fun UniversalSearchOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 620.dp)
-                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // iOS Spotlight × M3 Expressive Frosted Glass Search Pill
-            ExpressiveGlassSurface(
-                glassStyle = glassStyle,
-                shape = RoundedCornerShape(32.dp),
-                tintColor = scheme.surfaceContainerHighest,
-                alphaOverride = (glassStyle.surfaceAlpha + 0.24f).coerceAtMost(0.94f),
-                borderWidth = 1.2.dp,
-                modifier = Modifier.fillMaxWidth()
+            // Clean tonal search pill
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(scheme.surfaceContainerHigh)
+                    .padding(horizontal = 6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("search_back_button")
                 ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = scheme.onSurface
+                    )
+                }
+                TextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.search_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        cursorColor = scheme.primary
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            if (matchingApps.isNotEmpty()) {
+                                onLaunchApp(matchingApps.first(), null, null)
+                            } else if (query.isNotBlank()) {
+                                onWebSearch(query)
+                            }
+                        }
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .testTag("search_text_field")
+                )
+                if (query.isNotEmpty()) {
                     IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("search_back_button")
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier.testTag("search_clear_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_close)
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_clear_search),
+                            tint = scheme.onSurfaceVariant
                         )
-                    }
-                    TextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.search_placeholder),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                if (matchingApps.isNotEmpty()) {
-                                    onLaunchApp(matchingApps.first())
-                                } else if (query.isNotBlank()) {
-                                    onWebSearch(query)
-                                }
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(focusRequester)
-                            .testTag("search_text_field")
-                    )
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onQueryChange("") },
-                            modifier = Modifier.testTag("search_clear_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_clear_search)
-                            )
-                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 if (mathResult != null) {
                     item(key = "math_result") {
-                        ExpressiveGlassSurface(
-                            glassStyle = glassStyle,
-                            shape = RoundedCornerShape(30.dp),
-                            tintColor = scheme.primaryContainer,
-                            contentColor = scheme.onPrimaryContainer,
-                            alphaOverride = (glassStyle.surfaceAlpha + 0.28f).coerceAtMost(0.94f),
-                            modifier = Modifier.fillMaxWidth().testTag("search_math_card")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(scheme.primaryContainer)
+                                .padding(18.dp)
+                                .testTag("search_math_card")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(18.dp)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primary)
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(ExpressiveCloverShape)
-                                        .background(scheme.primary)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Calculate,
-                                        contentDescription = null,
-                                        tint = scheme.onPrimary
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column {
-                                    Text(
-                                        text = "$query =",
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                    Text(
-                                        text = mathResult,
-                                        style = MaterialTheme.typography.headlineLarge.copy(fontFamily = MonoFontFamily)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Calculate,
+                                    contentDescription = null,
+                                    tint = scheme.onPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = "$query =",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                )
+                                Text(
+                                    text = mathResult,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = scheme.onPrimaryContainer
+                                )
                             }
                         }
                     }
@@ -234,62 +229,30 @@ fun UniversalSearchOverlay(
                     if (recentApps.isNotEmpty()) {
                         item(key = "recent_header") {
                             Text(
-                                text = "Sugerencias Spotlight",
+                                text = "Recientes",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         }
                         item(key = "recent_row") {
-                            ExpressiveGlassSurface(
-                                glassStyle = glassStyle,
-                                shape = RoundedCornerShape(30.dp),
-                                tintColor = scheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(vertical = 6.dp)
                             ) {
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
-                                ) {
-                                    items(recentApps, key = { it.componentKey }) { app ->
-                                        ExpressiveAppIcon(
-                                            app = app,
-                                            iconShapeStyle = iconShapeStyle,
-                                            iconSize = 50.dp,
-                                            showLabel = true,
-                                            themedIcons = themedIcons,
-                                            glassStyle = glassStyle,
-                                            onClick = { onLaunchApp(app) },
-                                            onLongClick = { onLongPressApp(app) }
-                                        )
-                                    }
+                                items(recentApps, key = { it.componentKey }) { app ->
+                                    ExpressiveAppIcon(
+                                        app = app,
+                                        iconShapeStyle = iconShapeStyle,
+                                        iconSize = 48.dp,
+                                        showLabel = true,
+                                        overWallpaper = false,
+                                        themedIcons = themedIcons,
+                                        onClick = { onLaunchApp(app, null, null) },
+                                        onClickWithBounds = { v, r -> onLaunchApp(app, v, r) },
+                                        onLongClick = { onLongPressApp(app) }
+                                    )
                                 }
-                            }
-                        }
-                    }
-
-                    item(key = "tip_card") {
-                        ExpressiveGlassSurface(
-                            glassStyle = glassStyle,
-                            shape = RoundedCornerShape(28.dp),
-                            tintColor = scheme.secondaryContainer,
-                            contentColor = scheme.onSecondaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(16.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Escribe una app, \"Wi-Fi\", \"Linterna\" o una operación como 45 * 12.",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
                             }
                         }
                     }
@@ -297,57 +260,47 @@ fun UniversalSearchOverlay(
                     if (matchingApps.isNotEmpty()) {
                         item(key = "apps_section") {
                             Text(
-                                text = "Aplicaciones (${matchingApps.size})",
+                                text = "Aplicaciones",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         }
                         items(matchingApps, key = { it.componentKey }) { app ->
-                            ExpressiveGlassSurface(
-                                glassStyle = glassStyle,
-                                shape = RoundedCornerShape(24.dp),
-                                tintColor = scheme.surfaceContainerLow,
-                                onClick = { onLaunchApp(app) },
-                                modifier = Modifier.fillMaxWidth()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(scheme.surfaceContainerLow)
+                                    .clickable { onLaunchApp(app, null, null) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(iconShapeStyle.toComposeShape())
+                                        .background(scheme.surfaceContainerHigh)
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(iconShapeStyle.toComposeShape())
-                                            .background(scheme.surfaceContainerHigh)
-                                    ) {
-                                        if (app.icon != null) {
-                                            Image(
-                                                bitmap = app.icon,
-                                                contentDescription = app.label,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(iconShapeStyle.toComposeShape())
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = app.label,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = app.category.displayName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = scheme.onSurfaceVariant
+                                    if (app.icon != null) {
+                                        Image(
+                                            bitmap = app.icon,
+                                            contentDescription = app.label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
                                         )
                                     }
                                 }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -355,77 +308,77 @@ fun UniversalSearchOverlay(
                     if (matchingActions.isNotEmpty()) {
                         item(key = "actions_section") {
                             Text(
-                                text = "Acciones rápidas",
+                                text = "Ajustes del sistema",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                             )
                         }
                         items(matchingActions, key = { it.id }) { action ->
-                            ExpressiveGlassSurface(
-                                glassStyle = glassStyle,
-                                shape = RoundedCornerShape(24.dp),
-                                tintColor = scheme.tertiaryContainer,
-                                contentColor = scheme.onTertiaryContainer,
-                                onClick = { onExecuteAction(action.id) },
-                                modifier = Modifier.fillMaxWidth()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(scheme.surfaceContainerLow)
+                                    .clickable { onExecuteAction(action.id) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(scheme.primaryContainer)
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(scheme.tertiary)
-                                    ) {
-                                        Icon(
-                                            imageVector = action.icon,
-                                            contentDescription = null,
-                                            tint = scheme.onTertiary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            text = action.title,
-                                            style = MaterialTheme.typography.titleMedium
-                                        )
-                                        Text(
-                                            text = action.subtitle,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = action.icon,
+                                        contentDescription = null,
+                                        tint = scheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = action.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = scheme.onSurface
+                                    )
+                                    Text(
+                                        text = action.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
                     }
 
                     item(key = "web_search_pill") {
-                        ExpressiveGlassSurface(
-                            glassStyle = glassStyle,
-                            shape = RoundedCornerShape(26.dp),
-                            tintColor = scheme.secondaryContainer,
-                            contentColor = scheme.onSecondaryContainer,
-                            onClick = { onWebSearch(query) },
-                            modifier = Modifier.fillMaxWidth().testTag("search_web_button")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(scheme.surfaceContainerHigh)
+                                .clickable { onWebSearch(query) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("search_web_button")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                            ) {
-                                Icon(imageVector = Icons.Rounded.Public, contentDescription = null)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "${stringResource(R.string.search_web)}: \"$query\"",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = scheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "${stringResource(R.string.search_web)}: \"$query\"",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
