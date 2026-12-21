@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -75,7 +77,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.EdgePanelSide
+import com.example.model.GestureAction
+import com.example.model.HomeProfile
 import com.example.model.IconShapeStyle
+import com.example.model.InstalledIconPack
 import com.example.model.LauncherSettings
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
@@ -98,27 +104,42 @@ private enum class StudioRailSection(
 
 /**
  * Kroma Expressive Settings:
- * - Uses MediumFlexibleTopAppBar ONLY here (never on Home).
- * - HorizontalMultiBrowseCarousel for Wallpapers and Icon Shape styles.
- * - Connected ToggleButton ButtonGroup for Theme Mode.
- * - Slider with rememberSliderState for Icon Size.
- * - SegmentedListItem for switches, Default Launcher, and collapsible Avanzados.
- * - Adaptive NavigationRail on Medium/Expanded widths (>= 600dp).
+ * - MediumFlexibleTopAppBar, Carousels, Connected ToggleButtons, Slider, SegmentedListItem.
+ * - Includes Wallpapers, Modes (Casa/Trabajo/Noche + auto schedule), Icon Shapes & Packs,
+ *   Gestures & Edge Panel, Notification Badges, Calendar live line permission, and SAF Backup/Restore.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun KromaStudioOverlay(
     settings: LauncherSettings,
+    installedIconPacks: List<InstalledIconPack> = emptyList(),
+    hasNotificationAccess: Boolean = false,
+    hasCalendarPermission: Boolean = false,
+    hasAccessibilityAccess: Boolean = false,
     initialTab: Int = 0,
     onClose: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
+    onOpenMediaAccessDialog: () -> Unit = {},
+    onOpenAccessibilityDialog: () -> Unit = {},
+    onRequestCalendarPermission: () -> Unit = {},
+    onSelectProfile: (HomeProfile) -> Unit = {},
+    onSetAutoProfileByTime: (Boolean) -> Unit = {},
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectWallpaper: (WallpaperPreset) -> Unit,
     onPickCustomWallpaperUri: (String) -> Unit,
     onSelectIconShape: (IconShapeStyle) -> Unit,
+    onSelectIconPack: (String?) -> Unit = {},
     onSetIconScale: (Float) -> Unit,
     onSetShowHomeLabels: (Boolean) -> Unit,
+    onSetShowNotificationBadges: (Boolean) -> Unit = {},
     onSetThemedIcons: (Boolean) -> Unit,
+    onSetEdgePanelEnabled: (Boolean) -> Unit = {},
+    onSetEdgePanelSide: (EdgePanelSide) -> Unit = {},
+    onSetSwipeDownAction: (GestureAction) -> Unit = {},
+    onSetDoubleTapAction: (GestureAction) -> Unit = {},
+    onSetDockSwipeCyclesMode: (Boolean) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onOpenVaultPinSetup: () -> Unit,
     onOpenFocusSheet: () -> Unit,
     modifier: Modifier = Modifier
@@ -280,6 +301,14 @@ fun KromaStudioOverlay(
                                         )
                                     }
                                     item {
+                                        ModesSection(
+                                            activeProfile = settings.activeProfile,
+                                            autoProfileByTime = settings.autoProfileByTime,
+                                            onSelectProfile = onSelectProfile,
+                                            onSetAutoProfileByTime = onSetAutoProfileByTime
+                                        )
+                                    }
+                                    item {
                                         ThemeModeSection(
                                             selectedMode = settings.themeMode,
                                             onSelectThemeMode = { mode ->
@@ -294,15 +323,21 @@ fun KromaStudioOverlay(
                                     item {
                                         IconsCustomizationSection(
                                             settings = settings,
+                                            installedIconPacks = installedIconPacks,
                                             onSelectIconShape = { style ->
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSelectIconShape(style)
+                                            },
+                                            onSelectIconPack = { pkg ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSelectIconPack(pkg)
                                             },
                                             onSetIconScale = onSetIconScale,
                                             onSetShowHomeLabels = { checked ->
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSetShowHomeLabels(checked)
-                                            }
+                                            },
+                                            onSetShowNotificationBadges = onSetShowNotificationBadges
                                         )
                                     }
                                 }
@@ -310,10 +345,29 @@ fun KromaStudioOverlay(
                                 StudioRailSection.SYSTEM -> {
                                     item {
                                         DefaultLauncherSegmentedCard(
-                                            onSetDefaultLauncher = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSetDefaultLauncher()
-                                            }
+                                            hasNotificationAccess = hasNotificationAccess,
+                                            hasCalendarPermission = hasCalendarPermission,
+                                            onSetDefaultLauncher = onSetDefaultLauncher,
+                                            onOpenMediaAccessDialog = onOpenMediaAccessDialog,
+                                            onRequestCalendarPermission = onRequestCalendarPermission
+                                        )
+                                    }
+                                    item {
+                                        GesturesAndEdgeSection(
+                                            settings = settings,
+                                            hasAccessibilityAccess = hasAccessibilityAccess,
+                                            onSetEdgePanelEnabled = onSetEdgePanelEnabled,
+                                            onSetEdgePanelSide = onSetEdgePanelSide,
+                                            onSetSwipeDownAction = onSetSwipeDownAction,
+                                            onSetDoubleTapAction = onSetDoubleTapAction,
+                                            onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode,
+                                            onOpenAccessibilityDialog = onOpenAccessibilityDialog
+                                        )
+                                    }
+                                    item {
+                                        BackupRestoreSection(
+                                            onExportBackup = onExportBackup,
+                                            onImportBackup = onImportBackup
                                         )
                                     }
                                     item {
@@ -322,18 +376,9 @@ fun KromaStudioOverlay(
                                             expanded = true,
                                             chevronRotation = 180f,
                                             onToggleExpand = { showAdvanced = !showAdvanced },
-                                            onSetThemedIcons = { checked ->
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSetThemedIcons(checked)
-                                            },
-                                            onOpenVaultPinSetup = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onOpenVaultPinSetup()
-                                            },
-                                            onOpenFocusSheet = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onOpenFocusSheet()
-                                            }
+                                            onSetThemedIcons = onSetThemedIcons,
+                                            onOpenVaultPinSetup = onOpenVaultPinSetup,
+                                            onOpenFocusSheet = onOpenFocusSheet
                                         )
                                     }
                                 }
@@ -355,7 +400,6 @@ fun KromaStudioOverlay(
                         contentPadding = PaddingValues(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md),
                         verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
                     ) {
-                        // 1. Wallpaper Carousel (drives Kroma's dynamic accent color)
                         item(key = "wallpapers") {
                             WallpaperCarouselSection(
                                 selectedPreset = settings.wallpaperPreset,
@@ -374,7 +418,15 @@ fun KromaStudioOverlay(
                             )
                         }
 
-                        // 2. Theme Mode Connected ButtonGroup
+                        item(key = "modes") {
+                            ModesSection(
+                                activeProfile = settings.activeProfile,
+                                autoProfileByTime = settings.autoProfileByTime,
+                                onSelectProfile = onSelectProfile,
+                                onSetAutoProfileByTime = onSetAutoProfileByTime
+                            )
+                        }
+
                         item(key = "theme") {
                             ThemeModeSection(
                                 selectedMode = settings.themeMode,
@@ -385,33 +437,63 @@ fun KromaStudioOverlay(
                             )
                         }
 
-                        // 3. Icons: Multi-browse Carousel + rememberSliderState Slider + Labels SegmentedListItem
                         item(key = "icons") {
                             IconsCustomizationSection(
                                 settings = settings,
+                                installedIconPacks = installedIconPacks,
                                 onSelectIconShape = { style ->
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectIconShape(style)
+                                },
+                                onSelectIconPack = { pkg ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectIconPack(pkg)
                                 },
                                 onSetIconScale = onSetIconScale,
                                 onSetShowHomeLabels = { checked ->
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSetShowHomeLabels(checked)
-                                }
+                                },
+                                onSetShowNotificationBadges = onSetShowNotificationBadges
                             )
                         }
 
-                        // 4. Default Launcher Action (SegmentedListItem)
+                        item(key = "gestures_edge") {
+                            GesturesAndEdgeSection(
+                                settings = settings,
+                                hasAccessibilityAccess = hasAccessibilityAccess,
+                                onSetEdgePanelEnabled = onSetEdgePanelEnabled,
+                                onSetEdgePanelSide = onSetEdgePanelSide,
+                                onSetSwipeDownAction = onSetSwipeDownAction,
+                                onSetDoubleTapAction = onSetDoubleTapAction,
+                                onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode,
+                                onOpenAccessibilityDialog = onOpenAccessibilityDialog
+                            )
+                        }
+
                         item(key = "default_launcher") {
                             DefaultLauncherSegmentedCard(
+                                hasNotificationAccess = hasNotificationAccess,
+                                hasCalendarPermission = hasCalendarPermission,
                                 onSetDefaultLauncher = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSetDefaultLauncher()
-                                }
+                                },
+                                onOpenMediaAccessDialog = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenMediaAccessDialog()
+                                },
+                                onRequestCalendarPermission = onRequestCalendarPermission
                             )
                         }
 
-                        // 5. Collapsible Advanced Section (SegmentedListItem items)
+                        item(key = "backup_restore") {
+                            BackupRestoreSection(
+                                onExportBackup = onExportBackup,
+                                onImportBackup = onImportBackup
+                            )
+                        }
+
                         item(key = "advanced") {
                             AdvancedSettingsSection(
                                 settings = settings,
@@ -441,6 +523,338 @@ fun KromaStudioOverlay(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ModesSection(
+    activeProfile: HomeProfile,
+    autoProfileByTime: Boolean,
+    onSelectProfile: (HomeProfile) -> Unit,
+    onSetAutoProfileByTime: (Boolean) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val modes = HomeProfile.primaryModes
+
+    SettingsSectionCard(
+        title = "Modos de pantalla",
+        subtitle = "Cambia apps de Inicio, fondo, acento y widgets según tu momento"
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+        ) {
+            modes.forEachIndexed { index, mode ->
+                val selected = activeProfile == mode
+                val shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+                ToggleButton(
+                    checked = selected,
+                    onCheckedChange = { onSelectProfile(mode) },
+                    shapes = shapes,
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurfaceVariant,
+                        checkedContainerColor = scheme.primaryContainer,
+                        checkedContentColor = scheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(KromaSpacing.touchTargetMin)
+                        .semantics { role = Role.RadioButton }
+                        .testTag("studio_mode_${mode.name.lowercase()}")
+                ) {
+                    Icon(
+                        painter = painterResource(if (selected) R.drawable.ic_sym_check else mode.iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = mode.label,
+                        style = if (selected) {
+                            MaterialTheme.typography.labelLargeEmphasized
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        }
+                    )
+                }
+            }
+        }
+
+        SegmentedListItem(
+            onClick = { onSetAutoProfileByTime(!autoProfileByTime) },
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+            colors = ListItemDefaults.segmentedColors(
+                containerColor = scheme.surfaceContainer,
+                contentColor = scheme.onSurface
+            ),
+            supportingContent = {
+                Text(
+                    text = "Trabajo (9–17h), Casa (18–20h), Noche (21–5h)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            trailingContent = {
+                Switch(
+                    checked = autoProfileByTime,
+                    onCheckedChange = onSetAutoProfileByTime,
+                    modifier = Modifier.testTag("studio_auto_mode_switch")
+                )
+            }
+        ) {
+            Text(
+                text = "Cambio automático por horario",
+                style = MaterialTheme.typography.bodyMediumEmphasized
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GesturesAndEdgeSection(
+    settings: LauncherSettings,
+    hasAccessibilityAccess: Boolean,
+    onSetEdgePanelEnabled: (Boolean) -> Unit,
+    onSetEdgePanelSide: (EdgePanelSide) -> Unit,
+    onSetSwipeDownAction: (GestureAction) -> Unit,
+    onSetDoubleTapAction: (GestureAction) -> Unit,
+    onSetDockSwipeCyclesMode: (Boolean) -> Unit,
+    onOpenAccessibilityDialog: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+
+    val swipeDownOptions = listOf(GestureAction.OPEN_SEARCH, GestureAction.EXPAND_NOTIFICATIONS)
+    val doubleTapOptions = listOf(GestureAction.SLEEP_SCREEN, GestureAction.OPEN_SEARCH, GestureAction.TOGGLE_TORCH)
+
+    SettingsSectionCard(
+        title = "Gestos y Panel de borde",
+        subtitle = "Control rápido inspirado en gestos de una sola mano"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            SegmentedListItem(
+                onClick = { onSetEdgePanelEnabled(!settings.edgePanelEnabled) },
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    Text(
+                        text = "Apps rápidas, modos y portapapeles desde el borde (${settings.edgePanelSide.label})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = settings.edgePanelEnabled,
+                        onCheckedChange = onSetEdgePanelEnabled,
+                        modifier = Modifier.testTag("studio_edge_panel_switch")
+                    )
+                }
+            ) {
+                Text(
+                    text = "Panel lateral Edge",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+
+            SegmentedListItem(
+                onClick = {
+                    val nextSide = if (settings.edgePanelSide == EdgePanelSide.RIGHT) {
+                        EdgePanelSide.LEFT
+                    } else {
+                        EdgePanelSide.RIGHT
+                    }
+                    onSetEdgePanelSide(nextSide)
+                },
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    Text(
+                        text = "Lado actual: ${settings.edgePanelSide.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Text(
+                        text = "Cambiar",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = scheme.primary
+                    )
+                }
+            ) {
+                Text(
+                    text = "Posición del panel lateral",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+
+            SegmentedListItem(
+                onClick = {
+                    val idx = swipeDownOptions.indexOf(settings.swipeDownAction).coerceAtLeast(0)
+                    onSetSwipeDownAction(swipeDownOptions[(idx + 1) % swipeDownOptions.size])
+                },
+                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    Text(
+                        text = settings.swipeDownAction.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.primary
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_chevron_right),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant
+                    )
+                }
+            ) {
+                Text(
+                    text = "Deslizar hacia abajo",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+
+            SegmentedListItem(
+                onClick = {
+                    val idx = doubleTapOptions.indexOf(settings.doubleTapAction).coerceAtLeast(0)
+                    onSetDoubleTapAction(doubleTapOptions[(idx + 1) % doubleTapOptions.size])
+                },
+                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    val suffix = if (settings.doubleTapAction == GestureAction.SLEEP_SCREEN && !hasAccessibilityAccess) {
+                        " (requiere servicio)"
+                    } else {
+                        ""
+                    }
+                    Text(
+                        text = "${settings.doubleTapAction.label}$suffix",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.primary
+                    )
+                },
+                trailingContent = {
+                    if (!hasAccessibilityAccess) {
+                        Text(
+                            text = "Activar",
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = scheme.primary,
+                            modifier = Modifier.clickable(onClick = onOpenAccessibilityDialog)
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_sym_check),
+                            contentDescription = null,
+                            tint = scheme.primary
+                        )
+                    }
+                }
+            ) {
+                Text(
+                    text = "Doble toque en fondo vacío",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+
+            SegmentedListItem(
+                onClick = { onSetDockSwipeCyclesMode(!settings.dockSwipeCyclesMode) },
+                shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    Text(
+                        text = "Deslizar horizontal en el dock cambia entre Casa, Trabajo y Noche",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = settings.dockSwipeCyclesMode,
+                        onCheckedChange = onSetDockSwipeCyclesMode
+                    )
+                }
+            ) {
+                Text(
+                    text = "Cambiar modo desde el dock",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BackupRestoreSection(
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    SettingsSectionCard(
+        title = "Copia de seguridad",
+        subtitle = "Guarda o restaura toda tu configuración, modos, pilas y carpetas en JSON"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            SegmentedListItem(
+                onClick = onExportBackup,
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_backup),
+                        contentDescription = null,
+                        tint = scheme.primary
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = "Exportar archivo .json en la carpeta que elijas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                modifier = Modifier.testTag("studio_export_backup")
+            ) {
+                Text(
+                    text = "Guardar copia de seguridad",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+            SegmentedListItem(
+                onClick = onImportBackup,
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_refresh),
+                        contentDescription = null,
+                        tint = scheme.primary
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = "Recuperar una copia previa desde tu dispositivo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                modifier = Modifier.testTag("studio_import_backup")
+            ) {
+                Text(
+                    text = "Restaurar copia de seguridad",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
             }
         }
     }
@@ -602,13 +1016,18 @@ private fun ThemeModeSection(
 @Composable
 private fun IconsCustomizationSection(
     settings: LauncherSettings,
+    installedIconPacks: List<InstalledIconPack>,
     onSelectIconShape: (IconShapeStyle) -> Unit,
+    onSelectIconPack: (String?) -> Unit,
     onSetIconScale: (Float) -> Unit,
-    onSetShowHomeLabels: (Boolean) -> Unit
+    onSetShowHomeLabels: (Boolean) -> Unit,
+    onSetShowNotificationBadges: (Boolean) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val styles = IconShapeStyle.entries
     val shapeCarouselState = rememberCarouselState { styles.size }
+    val packCount = installedIconPacks.size + 1
+    val packCarouselState = rememberCarouselState { packCount }
 
     val sliderState = rememberSliderState(settings.iconScale, 0, 0.85f..1.15f)
     LaunchedEffect(settings.iconScale) {
@@ -619,9 +1038,8 @@ private fun IconsCustomizationSection(
 
     SettingsSectionCard(
         title = "Iconos",
-        subtitle = "Forma uniforme y escala en la cuadrícula"
+        subtitle = "Forma Expressive, packs (appfilter + máscaras), insignias y escala"
     ) {
-        // Icon Shape Multi-Browse Carousel
         HorizontalMultiBrowseCarousel(
             state = shapeCarouselState,
             preferredItemWidth = 96.dp,
@@ -684,7 +1102,92 @@ private fun IconsCustomizationSection(
             }
         }
 
-        // Icon Scale Slider using rememberSliderState
+        Text(
+            text = "Paquete de iconos",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurface,
+            modifier = Modifier.padding(top = KromaSpacing.sm)
+        )
+        HorizontalMultiBrowseCarousel(
+            state = packCarouselState,
+            preferredItemWidth = 108.dp,
+            itemSpacing = KromaSpacing.sm,
+            contentPadding = PaddingValues(vertical = KromaSpacing.xs),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .testTag("studio_icon_pack_carousel")
+        ) { index ->
+            val pack = if (index == 0) null else installedIconPacks[index - 1]
+            val selected = settings.iconPackPackage == pack?.packageName
+            val packLabel = pack?.label ?: "Sistema"
+            val tagKey = pack?.packageName ?: "system"
+
+            Surface(
+                onClick = { onSelectIconPack(pack?.packageName) },
+                color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .maskClip(KromaShapes.large)
+                    .testTag("studio_icon_pack_$tagKey")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(KromaSpacing.sm),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(settings.iconShapeStyle.toComposeShape())
+                            .background(
+                                if (selected) scheme.primary else scheme.surfaceContainerHighest
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (pack?.icon != null) {
+                            Image(
+                                bitmap = pack.icon,
+                                contentDescription = packLabel,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(
+                                    if (selected) R.drawable.ic_sym_check else R.drawable.ic_sym_apps
+                                ),
+                                contentDescription = null,
+                                tint = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(KromaSpacing.sm))
+                    Text(
+                        text = packLabel,
+                        style = if (selected) {
+                            MaterialTheme.typography.labelMediumEmphasized
+                        } else {
+                            MaterialTheme.typography.labelMedium
+                        },
+                        color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (installedIconPacks.isEmpty()) {
+            Text(
+                text = "Compatible con packs estándar (Nova / Smart Launcher). Mantén pulsada cualquier app para cambiar su icono individual.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+        }
+
         val percent = (sliderState.value * 100f).roundToInt()
         Row(
             modifier = Modifier
@@ -718,33 +1221,62 @@ private fun IconsCustomizationSection(
             modifier = Modifier.testTag("studio_icon_scale_slider")
         )
 
-        // Labels toggle in SegmentedListItem
-        SegmentedListItem(
-            onClick = { onSetShowHomeLabels(!settings.showHomeLabels) },
-            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = scheme.surfaceContainer,
-                contentColor = scheme.onSurface
-            ),
-            supportingContent = {
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            SegmentedListItem(
+                onClick = { onSetShowHomeLabels(!settings.showHomeLabels) },
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                colors = ListItemDefaults.segmentedColors(
+                    containerColor = scheme.surfaceContainer,
+                    contentColor = scheme.onSurface
+                ),
+                supportingContent = {
+                    Text(
+                        text = "Mostrar nombres debajo de los iconos",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = settings.showHomeLabels,
+                        onCheckedChange = onSetShowHomeLabels,
+                        modifier = Modifier.testTag("studio_show_labels_switch")
+                    )
+                }
+            ) {
                 Text(
-                    text = "Mostrar nombres debajo de los iconos",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            },
-            trailingContent = {
-                Switch(
-                    checked = settings.showHomeLabels,
-                    onCheckedChange = onSetShowHomeLabels,
-                    modifier = Modifier.testTag("studio_show_labels_switch")
+                    text = "Etiquetas en inicio",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
                 )
             }
-        ) {
-            Text(
-                text = "Etiquetas en inicio",
-                style = MaterialTheme.typography.bodyMediumEmphasized
-            )
+
+            SegmentedListItem(
+                onClick = { onSetShowNotificationBadges(!settings.showNotificationBadges) },
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                colors = ListItemDefaults.segmentedColors(
+                    containerColor = scheme.surfaceContainer,
+                    contentColor = scheme.onSurface
+                ),
+                supportingContent = {
+                    Text(
+                        text = "Contador real sobre iconos y vista previa al mantener pulsado",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = settings.showNotificationBadges,
+                        onCheckedChange = onSetShowNotificationBadges,
+                        modifier = Modifier.testTag("studio_badges_switch")
+                    )
+                }
+            ) {
+                Text(
+                    text = "Insignias de notificaciones",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
         }
     }
 }
@@ -752,45 +1284,148 @@ private fun IconsCustomizationSection(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DefaultLauncherSegmentedCard(
-    onSetDefaultLauncher: () -> Unit
+    hasNotificationAccess: Boolean,
+    hasCalendarPermission: Boolean,
+    onSetDefaultLauncher: () -> Unit,
+    onOpenMediaAccessDialog: () -> Unit,
+    onRequestCalendarPermission: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    SegmentedListItem(
-        onClick = onSetDefaultLauncher,
-        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-        colors = ListItemDefaults.segmentedColors(
-            containerColor = scheme.primaryContainer,
-            contentColor = scheme.onPrimaryContainer
-        ),
-        leadingContent = {
-            Icon(
-                painter = painterResource(R.drawable.ic_sym_home_filled),
-                contentDescription = null,
-                tint = scheme.onPrimaryContainer
-            )
-        },
-        supportingContent = {
-            Text(
-                text = "Abre los ajustes de pantalla de inicio de Android",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onPrimaryContainer.copy(alpha = 0.85f)
-            )
-        },
-        trailingContent = {
-            Icon(
-                painter = painterResource(R.drawable.ic_sym_chevron_right),
-                contentDescription = null,
-                tint = scheme.onPrimaryContainer
-            )
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("studio_default_launcher_button")
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
     ) {
-        Text(
-            text = stringResource(R.string.set_default_launcher),
-            style = MaterialTheme.typography.titleMediumEmphasized
-        )
+        SegmentedListItem(
+            onClick = onSetDefaultLauncher,
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+            colors = ListItemDefaults.segmentedColors(
+                containerColor = scheme.primaryContainer,
+                contentColor = scheme.onPrimaryContainer
+            ),
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_home_filled),
+                    contentDescription = null,
+                    tint = scheme.onPrimaryContainer
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = "Abre los ajustes de pantalla de inicio de Android",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onPrimaryContainer.copy(alpha = 0.85f)
+                )
+            },
+            trailingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_chevron_right),
+                    contentDescription = null,
+                    tint = scheme.onPrimaryContainer
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("studio_default_launcher_button")
+        ) {
+            Text(
+                text = stringResource(R.string.set_default_launcher),
+                style = MaterialTheme.typography.titleMediumEmphasized
+            )
+        }
+
+        SegmentedListItem(
+            onClick = onOpenMediaAccessDialog,
+            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+            colors = ListItemDefaults.segmentedColors(
+                containerColor = if (hasNotificationAccess) scheme.surfaceContainerLow else scheme.secondaryContainer,
+                contentColor = if (hasNotificationAccess) scheme.onSurface else scheme.onSecondaryContainer
+            ),
+            leadingContent = {
+                Icon(
+                    painter = painterResource(
+                        if (hasNotificationAccess) R.drawable.ic_sym_check else R.drawable.ic_sym_music_note
+                    ),
+                    contentDescription = null,
+                    tint = if (hasNotificationAccess) scheme.primary else scheme.onSecondaryContainer
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = stringResource(
+                        if (hasNotificationAccess) {
+                            R.string.media_access_subtitle_granted
+                        } else {
+                            R.string.media_access_subtitle_needed
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasNotificationAccess) {
+                        scheme.onSurfaceVariant
+                    } else {
+                        scheme.onSecondaryContainer.copy(alpha = 0.85f)
+                    }
+                )
+            },
+            trailingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_chevron_right),
+                    contentDescription = null,
+                    tint = if (hasNotificationAccess) scheme.onSurfaceVariant else scheme.onSecondaryContainer
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("studio_media_access_button")
+        ) {
+            Text(
+                text = stringResource(R.string.media_access_title),
+                style = MaterialTheme.typography.titleMediumEmphasized
+            )
+        }
+
+        SegmentedListItem(
+            onClick = onRequestCalendarPermission,
+            shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+            colors = ListItemDefaults.segmentedColors(
+                containerColor = scheme.surfaceContainerLow,
+                contentColor = scheme.onSurface
+            ),
+            leadingContent = {
+                Icon(
+                    painter = painterResource(
+                        if (hasCalendarPermission) R.drawable.ic_sym_check else R.drawable.ic_sym_calendar_today
+                    ),
+                    contentDescription = null,
+                    tint = scheme.primary
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = if (hasCalendarPermission) {
+                        "Activo · muestra tu próximo evento bajo el reloj y en la Isla Kroma"
+                    } else {
+                        "Opcional · muestra tu próximo evento en Inicio sin usar la nube"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            trailingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_chevron_right),
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("studio_calendar_permission_button")
+        ) {
+            Text(
+                text = "Eventos de calendario en Inicio",
+                style = MaterialTheme.typography.titleMediumEmphasized
+            )
+        }
     }
 }
 
@@ -861,7 +1496,7 @@ private fun AdvancedSettingsSection(
                         },
                         supportingContent = {
                             Text(
-                                text = "Tematización completa con el color del fondo",
+                                text = "Solo usa la capa monocromática Material You cuando la app la incluye; el resto conserva su color",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant
                             )
@@ -875,7 +1510,7 @@ private fun AdvancedSettingsSection(
                         }
                     ) {
                         Text(
-                            text = "Iconos tematizados",
+                            text = "Iconos tematizados Material You",
                             style = MaterialTheme.typography.bodyMediumEmphasized
                         )
                     }

@@ -1,27 +1,39 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,9 +50,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.model.EdgePanelSide
 import com.example.ui.components.AppOptionsSheet
+import com.example.ui.components.EdgePanelHandle
+import com.example.ui.components.EdgePanelOverlay
 import com.example.ui.components.HomeCustomizeSheet
+import com.example.ui.components.HomeOverviewSheet
+import com.example.ui.components.SmartFolderOverlay
 import com.example.ui.components.VaultLockOverlay
 import com.example.ui.components.WallpaperBackdrop
 import com.example.ui.components.WidgetPickerSheet
@@ -50,14 +71,12 @@ import com.example.viewmodel.LauncherViewModel
 import kotlinx.coroutines.launch
 
 /**
- * Kroma Expressive Gesture-Native Root:
- * - Zero bottom nav bar, zero top app bar on Home.
+ * Kroma Flagship Gesture-Native Root:
  * - 1:1 finger-tracking App Drawer from pixel 1 with Animatable + VelocityTracker.
- *   On release, velocity decides (short flick up opens; releasing partway with low/down velocity
- *   returns with bouncy gelatinous spring inheriting initialVelocity from MaterialTheme.motionScheme).
- * - Swipe DOWN -> ExpandedFullScreenContainedSearchBar.
- * - Swipe RIGHT -> Focus Sheet (3 clean tonal blocks).
- * - Long-press empty Home -> ModalBottomSheet (Widgets, Fondo, Ajustes) with real AppWidgetHost bind/configure flow.
+ * - Configurable Swipe DOWN (Search or Notification Shade), Double-Tap (Lock Screen / etc.),
+ *   Pinch inward (Mode Overview), Swipe RIGHT (Focus Sheet), and Dock horizontal swipe (Mode Cycle).
+ * - Configurable Edge Panel (right or left) with gelatinous Expressive spatial morph.
+ * - Stackable Widgets, Smart Self-Naming Folders, Per-App Custom Icons via Photo Picker, and SAF Backup/Restore.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,12 +91,53 @@ fun KromaLauncherRoot(
     val density = LocalDensity.current
     val motionScheme = MaterialTheme.motionScheme
 
-    // 1:1 Finger-tracking Drawer progress: 0f = closed (Home), 1f = fully open
     val drawerProgress = remember { Animatable(0f) }
 
     // Pending widget bind / configure state
     var pendingWidgetId by remember { mutableIntStateOf(AppWidgetManager.INVALID_APPWIDGET_ID) }
     var pendingWidgetInfo by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
+
+    // Pending per-app custom gallery icon target package
+    var pendingCustomIconPkg by remember { mutableStateOf<String?>(null) }
+
+    // Runtime permission launchers (zero-permission Photo Picker & SAF used for media/backup)
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.onPermissionsUpdated()
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.onPermissionsUpdated()
+    }
+
+    val appIconPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val pkg = pendingCustomIconPkg
+        pendingCustomIconPkg = null
+        if (uri != null && !pkg.isNullOrBlank()) {
+            viewModel.setCustomGalleryIcon(pkg, uri)
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(uri)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupFromUri(uri)
+        }
+    }
 
     val widgetConfigureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -105,7 +165,6 @@ fun KromaLauncherRoot(
             runCatching {
                 widgetConfigureLauncher.launch(configureIntent)
             }.onFailure {
-                // Fallback if target configure activity isn't exported
                 pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
                 pendingWidgetInfo = null
                 viewModel.addPlacedWidget(appWidgetId, providerInfo)
@@ -192,22 +251,26 @@ fun KromaLauncherRoot(
         state.isStudioOpen ||
         state.isFocusSheetOpen ||
         state.isHomeMenuOpen ||
+        state.isOverviewOpen ||
         state.isWidgetPickerOpen ||
+        state.isEdgePanelOpen ||
+        state.openFolderId != null ||
         state.isVaultPromptOpen ||
-        state.isVaultSetupOpen
+        state.isVaultSetupOpen ||
+        state.isMediaAccessDialogOpen ||
+        state.isAccessibilityDialogOpen
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val drawerTravelPx = (screenHeightPx * 0.72f).coerceAtLeast(1f)
 
-        // Full-bleed crisp wallpaper with subtle physical depth scale as Drawer rises
         WallpaperBackdrop(
             wallpaperPreset = state.settings.wallpaperPreset,
             customWallpaperUri = state.settings.customWallpaperUri,
             scaleProvider = { 1.0f + (drawerProgress.value * 0.04f) }
         )
 
-        // Home Layer with 1:1 finger-tracking vertical drag + VelocityTracker
+        // Home Layer with 1:1 finger-tracking vertical drag, swipe-right Focus, and pinch Overview
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -218,7 +281,26 @@ fun KromaLauncherRoot(
                     scaleY = s
                     alpha = (1f - p * 1.15f).coerceIn(0f, 1f)
                 }
-                .pointerInput(anyOverlayOpen, drawerTravelPx) {
+                .pointerInput(anyOverlayOpen, state.settings.pinchAction) {
+                    if (anyOverlayOpen) return@pointerInput
+                    var zoomAccum = 1f
+                    var triggeredPinch = false
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom != 1f && drawerProgress.value < 0.05f) {
+                            zoomAccum *= zoom
+                            if (zoomAccum < 0.84f && !triggeredPinch) {
+                                triggeredPinch = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.executeGesture(state.settings.pinchAction)
+                                zoomAccum = 1f
+                            } else if (zoomAccum > 1.02f) {
+                                zoomAccum = 1f
+                                triggeredPinch = false
+                            }
+                        }
+                    }
+                }
+                .pointerInput(anyOverlayOpen, drawerTravelPx, state.settings.swipeDownAction) {
                     if (anyOverlayOpen) return@pointerInput
                     var dragSumY = 0f
                     var draggingDrawer = false
@@ -241,19 +323,19 @@ fun KromaLauncherRoot(
                             }
                         },
                         onDragEnd = {
-                            val velY = velocityTracker.calculateVelocity().y // negative = upward flick
+                            val velY = velocityTracker.calculateVelocity().y
                             if (draggingDrawer) {
                                 val normalizedVelocity = (-velY / drawerTravelPx).coerceIn(-6f, 6f)
                                 val target = when {
-                                    velY < -520f -> 1f // short upward flick opens immediately
-                                    velY > 520f -> 0f  // downward flick closes
+                                    velY < -520f -> 1f
+                                    velY > 520f -> 0f
                                     drawerProgress.value >= 0.36f -> 1f
                                     else -> 0f
                                 }
                                 settleDrawerTo(target = target, initialVelocity = normalizedVelocity)
                             } else if (dragSumY > 84f || velY > 650f) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.openSearch()
+                                viewModel.executeGesture(state.settings.swipeDownAction)
                             }
                             draggingDrawer = false
                             dragSumY = 0f
@@ -289,29 +371,63 @@ fun KromaLauncherRoot(
                 settings = state.settings,
                 dockApps = state.dockApps,
                 homeApps = state.homeApps,
-                placedWidgets = state.placedWidgets,
-                editingWidgetId = state.editingWidgetId,
+                folders = state.folders,
+                allApps = state.allApps,
+                widgetStacks = state.visibleWidgetStacks,
+                editingStackId = state.editingStackId,
                 widgetManager = viewModel.widgetManager,
                 doubleTapShortcuts = state.doubleTapShortcuts,
                 devicePulse = state.devicePulse,
+                mediaState = state.mediaState,
+                activeCall = state.activeCall,
+                upcomingEvent = state.upcomingEvent,
+                hasNotificationAccess = state.hasNotificationAccess,
                 focusRunning = state.focusRunning,
                 focusRemainingSeconds = state.focusRemainingSeconds,
                 drawerProgressProvider = { drawerProgress.value },
                 onToggleFocusTimer = viewModel::toggleFocusTimer,
                 onToggleTorch = viewModel::toggleTorch,
+                onMediaPlayPause = viewModel::toggleMediaPlayPause,
+                onMediaNext = viewModel::skipMediaNext,
+                onMediaPrevious = viewModel::skipMediaPrevious,
+                onOpenMediaApp = viewModel::openActiveMediaApp,
+                onRequestMediaAccess = viewModel::openMediaAccessDialog,
+                onOpenCalendar = viewModel::openCalendarApp,
+                onOpenCallApp = viewModel::launchPackageByName,
                 onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
                 onLaunchPackage = viewModel::launchPackageByName,
                 onLongPressApp = viewModel::openAppOptions,
+                onOpenFolder = viewModel::openFolder,
                 onOpenHomeMenu = viewModel::openHomeMenu,
+                onDoubleTapHome = { viewModel.executeGesture(state.settings.doubleTapAction) },
+                onCycleMode = viewModel::cycleHomeProfile,
                 onOpenFocusSheet = viewModel::openFocusSheet,
-                onSetEditingWidget = viewModel::setEditingWidget,
-                onMoveWidget = viewModel::movePlacedWidget,
-                onResizeWidget = viewModel::resizePlacedWidget,
-                onRemoveWidget = viewModel::removePlacedWidget
+                onSetEditingStack = viewModel::setEditingStack,
+                onSelectStackWidgetIndex = viewModel::selectStackWidgetIndex,
+                onAddWidgetToStack = { stackId -> viewModel.openWidgetPicker(targetStackId = stackId) },
+                onReorderWidgetInStack = viewModel::reorderWidgetInStack,
+                onResizeStack = viewModel::resizeWidgetStack,
+                onToggleStackProfileScope = viewModel::toggleStackProfileScope,
+                onRemoveWidgetFromStack = viewModel::removeWidgetFromStack
             )
         }
 
-        // Finger-tracking App Drawer Layer (rendered whenever progress > 0.002f)
+        // Discreet One UI-style Edge Handle when Edge Panel is enabled and Home is at rest
+        if (state.settings.edgePanelEnabled && !anyOverlayOpen && drawerProgress.value < 0.05f) {
+            EdgePanelHandle(
+                side = state.settings.edgePanelSide,
+                onOpen = viewModel::openEdgePanel,
+                modifier = Modifier.align(
+                    if (state.settings.edgePanelSide == EdgePanelSide.RIGHT) {
+                        Alignment.CenterEnd
+                    } else {
+                        Alignment.CenterStart
+                    }
+                )
+            )
+        }
+
+        // Finger-tracking App Drawer Layer
         if (drawerProgress.value > 0.002f) {
             Box(
                 modifier = Modifier
@@ -326,6 +442,8 @@ fun KromaLauncherRoot(
                     isLoading = state.isLoading,
                     settings = state.settings,
                     drawerApps = state.drawerApps,
+                    suggestedApps = state.suggestedApps,
+                    suggestedHeaderLabel = state.suggestedHeaderLabel,
                     availableCategories = state.availableCategories,
                     selectedCategory = state.selectedCategory,
                     query = state.drawerQuery,
@@ -346,7 +464,85 @@ fun KromaLauncherRoot(
             }
         }
 
-        // Focus Sheet (slides in from left using slowSpatialSpec for full-screen motion)
+        // Morphing Smart Folder Overlay
+        val activeFolder = state.folders.firstOrNull { it.id == state.openFolderId }
+        AnimatedVisibility(
+            visible = activeFolder != null,
+            enter = scaleIn(
+                initialScale = 0.78f,
+                animationSpec = motionScheme.defaultSpatialSpec()
+            ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = scaleOut(
+                targetScale = 0.78f,
+                animationSpec = motionScheme.fastSpatialSpec()
+            ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+        ) {
+            if (activeFolder != null) {
+                val appByPkg = remember(state.allApps) { state.allApps.associateBy { it.packageName } }
+                val folderApps = remember(activeFolder, appByPkg) {
+                    activeFolder.packageNames.mapNotNull { appByPkg[it] }
+                }
+                SmartFolderOverlay(
+                    folder = activeFolder,
+                    folderApps = folderApps,
+                    allApps = state.allApps.filter { it.packageName !in state.hiddenPackages },
+                    iconShapeStyle = state.settings.iconShapeStyle,
+                    themedIcons = state.settings.themedIcons,
+                    showBadges = state.settings.showNotificationBadges,
+                    onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
+                    onLongPressApp = viewModel::openAppOptions,
+                    onRenameFolder = viewModel::renameFolder,
+                    onToggleAppInFolder = viewModel::toggleAppInFolder,
+                    onDeleteFolder = viewModel::deleteFolder,
+                    onDismiss = viewModel::closeFolder
+                )
+            }
+        }
+
+        // Morphing Edge Panel Overlay (gelatinous slide + scale via MotionScheme)
+        AnimatedVisibility(
+            visible = state.isEdgePanelOpen,
+            enter = slideInHorizontally(
+                initialOffsetX = { width ->
+                    if (state.settings.edgePanelSide == EdgePanelSide.RIGHT) width / 2 else -width / 2
+                },
+                animationSpec = motionScheme.defaultSpatialSpec()
+            ) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = motionScheme.defaultSpatialSpec()
+            ),
+            exit = slideOutHorizontally(
+                targetOffsetX = { width ->
+                    if (state.settings.edgePanelSide == EdgePanelSide.RIGHT) width / 2 else -width / 2
+                },
+                animationSpec = motionScheme.fastSpatialSpec()
+            ) + scaleOut(
+                targetScale = 0.92f,
+                animationSpec = motionScheme.fastSpatialSpec()
+            )
+        ) {
+            EdgePanelOverlay(
+                side = state.settings.edgePanelSide,
+                edgeApps = state.edgePanelApps,
+                allApps = state.allApps.filter { it.packageName !in state.hiddenPackages },
+                clipboardHistory = state.clipboardHistory,
+                activeProfile = state.settings.activeProfile,
+                torchOn = state.devicePulse.torchOn,
+                iconShapeStyle = state.settings.iconShapeStyle,
+                themedIcons = state.settings.themedIcons,
+                onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
+                onToggleEdgeApp = viewModel::toggleEdgePanelApp,
+                onCopyClip = viewModel::copyClipToClipboard,
+                onSearchClip = { clip -> viewModel.openSearch(clip) },
+                onToggleTorch = viewModel::toggleTorch,
+                onOpenSearch = { viewModel.openSearch() },
+                onOpenFocus = viewModel::openFocusSheet,
+                onCycleMode = { viewModel.cycleHomeProfile(1) },
+                onDismiss = viewModel::closeEdgePanel
+            )
+        }
+
+        // Focus Sheet
         AnimatedVisibility(
             visible = state.isFocusSheetOpen,
             enter = slideInHorizontally(
@@ -374,7 +570,7 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Universal Search (ExpandedFullScreenContainedSearchBar with motionScheme slowSpatialSpec)
+        // Universal Search
         AnimatedVisibility(
             visible = state.isSearchOpen,
             enter = slideInVertically(
@@ -390,20 +586,28 @@ fun KromaLauncherRoot(
                 query = state.searchQuery,
                 mathResult = state.mathResult,
                 matchingApps = state.searchMatchingApps,
+                matchingContacts = state.searchMatchingContacts,
                 matchingActions = state.searchMatchingActions,
                 recentApps = state.recentApps,
+                hasContactsPermission = state.hasContactsPermission,
                 iconShapeStyle = state.settings.iconShapeStyle,
                 themedIcons = state.settings.themedIcons,
                 onQueryChange = viewModel::updateSearchQuery,
                 onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
                 onLongPressApp = viewModel::openAppOptions,
                 onExecuteAction = viewModel::executeSystemAction,
+                onRequestContactsPermission = {
+                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                },
+                onCallNumber = viewModel::callNumber,
+                onMessageNumber = viewModel::messageNumber,
+                onStartQuickTimer = viewModel::startQuickTimerMinutes,
                 onWebSearch = viewModel::openWebSearch,
                 onClose = viewModel::closeSearch
             )
         }
 
-        // Kroma Expressive Settings (with MediumFlexibleTopAppBar, Carousels, SegmentedListItem, adaptive Rail)
+        // Kroma Expressive Settings
         AnimatedVisibility(
             visible = state.isStudioOpen,
             enter = slideInVertically(
@@ -417,16 +621,40 @@ fun KromaLauncherRoot(
         ) {
             KromaStudioOverlay(
                 settings = state.settings,
+                installedIconPacks = state.installedIconPacks,
+                hasNotificationAccess = state.hasNotificationAccess,
+                hasCalendarPermission = state.hasCalendarPermission,
+                hasAccessibilityAccess = state.hasAccessibilityAccess,
                 initialTab = state.studioInitialTab,
                 onClose = viewModel::closeStudio,
                 onSetDefaultLauncher = viewModel::openDefaultHomeSettings,
+                onOpenMediaAccessDialog = viewModel::openMediaAccessDialog,
+                onOpenAccessibilityDialog = viewModel::openAccessibilityDialog,
+                onRequestCalendarPermission = {
+                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                },
+                onSelectProfile = viewModel::applyHomeProfile,
+                onSetAutoProfileByTime = viewModel::setAutoProfileByTime,
                 onSelectThemeMode = viewModel::setThemeMode,
                 onSelectWallpaper = viewModel::setWallpaper,
                 onPickCustomWallpaperUri = viewModel::setCustomWallpaperUri,
                 onSelectIconShape = viewModel::setIconShape,
+                onSelectIconPack = viewModel::setIconPack,
                 onSetIconScale = viewModel::setIconScale,
                 onSetShowHomeLabels = viewModel::setShowHomeLabels,
+                onSetShowNotificationBadges = viewModel::setShowNotificationBadges,
                 onSetThemedIcons = viewModel::setThemedIcons,
+                onSetEdgePanelEnabled = viewModel::setEdgePanelEnabled,
+                onSetEdgePanelSide = viewModel::setEdgePanelSide,
+                onSetSwipeDownAction = viewModel::setSwipeDownAction,
+                onSetDoubleTapAction = viewModel::setDoubleTapAction,
+                onSetDockSwipeCyclesMode = viewModel::setDockSwipeCyclesMode,
+                onExportBackup = {
+                    exportBackupLauncher.launch("kroma_backup.json")
+                },
+                onImportBackup = {
+                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
                 onOpenVaultPinSetup = viewModel::openVaultPinSetup,
                 onOpenFocusSheet = {
                     viewModel.closeStudio()
@@ -435,21 +663,39 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Long-press empty Home wallpaper ModalBottomSheet (Widgets, Fondo, Ajustes)
+        // Long-press empty Home wallpaper ModalBottomSheet (Widgets, Fondo, Ajustes, Modos)
         if (state.isHomeMenuOpen) {
             HomeCustomizeSheet(
-                onOpenWidgets = viewModel::openWidgetPicker,
+                activeProfile = state.settings.activeProfile,
+                onOpenWidgets = { viewModel.openWidgetPicker(targetStackId = null) },
                 onOpenWallpaper = { viewModel.openStudio(initialTab = 0) },
                 onOpenSettings = { viewModel.openStudio(initialTab = 1) },
+                onOpenOverview = viewModel::openOverview,
                 onDismiss = viewModel::closeHomeMenu
             )
         }
 
-        // Real Android AppWidget Picker Sheet grouped by host app
+        // Pinch-to-overview ModalBottomSheet (Casa / Trabajo / Noche)
+        if (state.isOverviewOpen) {
+            HomeOverviewSheet(
+                activeProfile = state.settings.activeProfile,
+                autoProfileByTime = state.settings.autoProfileByTime,
+                stackCount = state.widgetStacks.size,
+                folderCount = state.folders.size,
+                onSelectProfile = viewModel::applyHomeProfile,
+                onToggleAutoProfile = viewModel::setAutoProfileByTime,
+                onOpenWidgets = { viewModel.openWidgetPicker(targetStackId = null) },
+                onOpenWallpaper = { viewModel.openStudio(initialTab = 0) },
+                onDismiss = viewModel::closeOverview
+            )
+        }
+
+        // Real Android AppWidget Picker Sheet (new stack OR add into existing stack)
         if (state.isWidgetPickerOpen) {
             WidgetPickerSheet(
                 isLoading = state.isLoadingWidgets,
                 groups = state.widgetProviderGroups,
+                targetStackId = state.pendingTargetStackId,
                 onSelectWidget = { item ->
                     startAddWidgetFlow(item.providerInfo)
                 },
@@ -479,6 +725,7 @@ fun KromaLauncherRoot(
             )
         }
 
+        // App Options Bottom Sheet (Live Notification Previews, Custom Icon, Category Override, Smart Folders)
         state.selectedAppForSheet?.let { selectedApp ->
             val currentDoubleTapPkg = state.doubleTapShortcuts[selectedApp.packageName]
             val currentDoubleTapApp = state.allApps.firstOrNull { it.packageName == currentDoubleTapPkg }
@@ -489,14 +736,118 @@ fun KromaLauncherRoot(
                 iconShapeStyle = state.settings.iconShapeStyle,
                 currentDoubleTapTarget = currentDoubleTapApp,
                 allApps = state.allApps,
+                folders = state.folders,
+                notificationBadge = state.notificationBadges[selectedApp.packageName],
+                installedIconPacks = state.installedIconPacks,
+                activeIconPack = state.settings.iconPackPackage,
+                hasCustomIcon = selectedApp.packageName in state.customIconOverrides,
                 onDismiss = viewModel::closeAppOptions,
                 onLaunch = { viewModel.launchApp(selectedApp) },
                 onTogglePin = { viewModel.togglePinApp(selectedApp) },
                 onAssignCategory = { cat -> viewModel.assignCategory(selectedApp, cat) },
                 onAssignDoubleTap = { pkg -> viewModel.assignDoubleTapShortcut(selectedApp.packageName, pkg) },
+                onToggleAppInFolder = viewModel::toggleAppInFolder,
+                onCreateFolderWithApp = viewModel::createFolder,
+                onPickGalleryIcon = {
+                    pendingCustomIconPkg = selectedApp.packageName
+                    appIconPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onPickPackIcon = { packPkg, drawableName ->
+                    viewModel.setCustomPackIcon(selectedApp.packageName, packPkg, drawableName)
+                },
+                onResetCustomIcon = { viewModel.resetCustomIcon(selectedApp.packageName) },
+                onBrowsePackIcons = viewModel::browsePackIcons,
                 onToggleHidden = { viewModel.toggleHideApp(selectedApp) },
                 onOpenAppInfo = { viewModel.openAppInfo(selectedApp) },
                 onUninstall = { viewModel.requestUninstall(selectedApp) }
+            )
+        }
+
+        // Notification Access Explanation Dialog
+        if (state.isMediaAccessDialogOpen) {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissMediaAccessDialog,
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_music_note),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = {
+                    Text(
+                        text = stringResource(R.string.media_access_dialog_title),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.media_access_dialog_body),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = viewModel::openNotificationAccessSettings,
+                        modifier = Modifier.testTag("media_access_confirm")
+                    ) {
+                        Text(text = stringResource(R.string.media_access_dialog_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = viewModel::dismissMediaAccessDialog,
+                        modifier = Modifier.testTag("media_access_dismiss")
+                    ) {
+                        Text(text = stringResource(R.string.media_access_dialog_dismiss))
+                    }
+                },
+                modifier = Modifier.testTag("media_access_dialog")
+            )
+        }
+
+        // Minimal Accessibility Service Dialog (only for Double-Tap Sleep & Pull Notification Shade)
+        if (state.isAccessibilityDialogOpen) {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissAccessibilityDialog,
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_lock),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = {
+                    Text(
+                        text = stringResource(R.string.accessibility_dialog_title),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.accessibility_dialog_body),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = viewModel::openAccessibilitySettings,
+                        modifier = Modifier.testTag("accessibility_confirm")
+                    ) {
+                        Text(text = stringResource(R.string.accessibility_dialog_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = viewModel::dismissAccessibilityDialog,
+                        modifier = Modifier.testTag("accessibility_dismiss")
+                    ) {
+                        Text(text = stringResource(R.string.media_access_dialog_dismiss))
+                    }
+                },
+                modifier = Modifier.testTag("accessibility_dialog")
             )
         }
 

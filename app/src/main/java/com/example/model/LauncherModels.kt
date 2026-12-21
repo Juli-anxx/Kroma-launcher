@@ -12,18 +12,19 @@ enum class AppCategory(
     @DrawableRes val iconRes: Int
 ) {
     ALL("Todas", "Todas", R.drawable.ic_sym_apps),
-    COMMUNICATION("Comunicación", "Social", R.drawable.ic_sym_chat),
-    INTERNET("Internet", "Web", R.drawable.ic_sym_public),
+    COMMUNICATION("Social y mensajes", "Social", R.drawable.ic_sym_chat),
     MEDIA("Multimedia", "Media", R.drawable.ic_sym_play_circle),
-    PRODUCTIVITY("Productividad", "Trabajo", R.drawable.ic_sym_work),
-    UTILITIES("Utilidades", "Útiles", R.drawable.ic_sym_build),
+    PRODUCTIVITY("Trabajo", "Trabajo", R.drawable.ic_sym_work),
+    FINANCE("Finanzas", "Finanzas", R.drawable.ic_sym_account_balance),
     GAMES("Juegos", "Juegos", R.drawable.ic_sym_games),
+    INTERNET("Internet", "Web", R.drawable.ic_sym_public),
+    UTILITIES("Utilidades", "Útiles", R.drawable.ic_sym_build),
     SYSTEM("Sistema", "Sistema", R.drawable.ic_sym_settings),
     HIDDEN("Ocultas", "Ocultas", R.drawable.ic_sym_visibility_off);
 
     companion object {
         val assignableCategories = listOf(
-            COMMUNICATION, INTERNET, MEDIA, PRODUCTIVITY, UTILITIES, GAMES, SYSTEM
+            COMMUNICATION, MEDIA, PRODUCTIVITY, FINANCE, GAMES, INTERNET, UTILITIES, SYSTEM
         )
 
         fun fromKey(key: String?): AppCategory? =
@@ -37,15 +38,35 @@ data class AppInfo(
     val label: String,
     val category: AppCategory,
     val icon: ImageBitmap?,
+    val monochromeIcon: ImageBitmap? = null,
     val isSystemApp: Boolean = false,
     val launchCount: Int = 0,
-    val lastLaunchedAt: Long = 0L
+    val lastLaunchedAt: Long = 0L,
+    val notificationCount: Int = 0
 ) {
     val componentKey: String get() = "$packageName/$activityName"
 }
 
 /**
- * Persisted Android AppWidget placed on Kroma's Home screen.
+ * Discovered third-party Android icon pack (ADW / Nova / Lawnchair / Smart Launcher appfilter standard).
+ */
+data class InstalledIconPack(
+    val packageName: String,
+    val label: String,
+    val icon: ImageBitmap?
+)
+
+/**
+ * Per-app custom icon override chosen from an installed icon pack or Photo Picker gallery image.
+ */
+data class CustomIconOverride(
+    val sourceType: String, // "PACK" or "FILE"
+    val value: String,      // drawable name (for PACK) or local file path (for FILE)
+    val packPackage: String? = null
+)
+
+/**
+ * Persisted Android AppWidget placed inside a Kroma Home WidgetStack.
  */
 data class PlacedWidget(
     val appWidgetId: Int,
@@ -56,6 +77,27 @@ data class PlacedWidget(
     val orderIndex: Int = 0
 ) {
     val componentName: ComponentName get() = ComponentName(providerPackage, providerClass)
+}
+
+/**
+ * Smart Launcher-inspired Stackable Widget cell:
+ * Holds 1 or more real Android AppWidgets in the same grid slot, remembers which widget
+ * is active (`activeIndex`), and optionally scopes visibility to a HomeProfile mode.
+ */
+data class WidgetStack(
+    val id: String,
+    val widgets: List<PlacedWidget>,
+    val activeIndex: Int = 0,
+    val colSpan: Int = 4,
+    val rowSpan: Int = 2,
+    val orderIndex: Int = 0,
+    val profileScope: HomeProfile? = null
+) {
+    val safeActiveIndex: Int
+        get() = if (widgets.isEmpty()) 0 else activeIndex.coerceIn(0, widgets.lastIndex)
+
+    val activeWidget: PlacedWidget?
+        get() = widgets.getOrNull(safeActiveIndex)
 }
 
 /**
@@ -77,6 +119,40 @@ data class WidgetProviderGroup(
     val packageName: String,
     val appIcon: ImageBitmap?,
     val widgets: List<WidgetProviderItem>
+)
+
+/**
+ * Live unread notification preview for an app (sourced from KromaNotificationListenerService).
+ */
+data class NotificationPreview(
+    val key: String,
+    val title: String,
+    val text: String,
+    val postedAt: Long
+)
+
+data class AppNotificationBadge(
+    val packageName: String,
+    val count: Int,
+    val previews: List<NotificationPreview> = emptyList()
+)
+
+data class ActiveCallState(
+    val isActive: Boolean = false,
+    val callerName: String? = null,
+    val packageName: String? = null
+)
+
+data class UpcomingCalendarEvent(
+    val title: String,
+    val startTimeMillis: Long,
+    val formattedTime: String
+)
+
+data class ContactSearchResult(
+    val id: String,
+    val displayName: String,
+    val phoneNumber: String
 )
 
 enum class HomeLayoutMode(val label: String, val subtitle: String) {
@@ -136,8 +212,12 @@ enum class DrawerSortMode(val label: String) {
 }
 
 enum class GestureAction(val label: String) {
-    OPEN_SEARCH("Búsqueda"),
+    OPEN_SEARCH("Búsqueda universal"),
     OPEN_DRAWER("Abrir cajón de apps"),
+    EXPAND_NOTIFICATIONS("Panel de notificaciones"),
+    SLEEP_SCREEN("Bloquear pantalla"),
+    OPEN_OVERVIEW("Vista general de modos"),
+    SWITCH_MODE("Cambiar modo"),
     OPEN_FOCUS_HUB("Centro de enfoque"),
     OPEN_STUDIO("Abrir ajustes"),
     TOGGLE_TORCH("Encender/apagar linterna"),
@@ -159,9 +239,9 @@ enum class HomeProfile(
     val recommendedLayout: HomeLayoutMode
 ) {
     LIBRE(
-        label = "Libre",
-        subtitle = "Tu diseño personal",
-        iconRes = R.drawable.ic_sym_sunny,
+        label = "Casa",
+        subtitle = "Tu espacio personal",
+        iconRes = R.drawable.ic_sym_home_filled,
         recommendedPalette = PalettePreset.TERRACOTA,
         recommendedWallpaper = WallpaperPreset.TERRACOTA_ART,
         recommendedTheme = ThemeMode.DARK,
@@ -193,14 +273,19 @@ enum class HomeProfile(
         recommendedWallpaper = WallpaperPreset.BOSQUE_ART,
         recommendedTheme = ThemeMode.DARK,
         recommendedLayout = HomeLayoutMode.GRID
-    )
+    );
+
+    companion object {
+        val primaryModes: List<HomeProfile> = listOf(LIBRE, TRABAJO, NOCHE)
+    }
 }
 
 data class LauncherFolder(
     val id: String,
     val name: String,
     val packageNames: List<String>,
-    val isExpandedLarge: Boolean = false
+    val isExpandedLarge: Boolean = false,
+    val isAutoNamed: Boolean = true
 )
 
 data class QuickNote(
@@ -235,15 +320,19 @@ data class LauncherSettings(
     val iconScale: Float = 1.0f,
     val showHomeLabels: Boolean = true,
     val themedIcons: Boolean = false,
+    val iconPackPackage: String? = null,
+    val showNotificationBadges: Boolean = true,
     val categoryBarPosition: CategoryBarPosition = CategoryBarPosition.RIGHT,
     val drawerSortMode: DrawerSortMode = DrawerSortMode.ALPHABETICAL,
     val swipeDownAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
-    val doubleTapAction: GestureAction = GestureAction.OPEN_STUDIO,
+    val doubleTapAction: GestureAction = GestureAction.SLEEP_SCREEN,
+    val pinchAction: GestureAction = GestureAction.OPEN_OVERVIEW,
+    val dockSwipeCyclesMode: Boolean = true,
     val showSearchPillOnHome: Boolean = true,
     val showSmartStack: Boolean = false,
     val oneHandedMode: Boolean = false,
-    val edgePanelEnabled: Boolean = false,
+    val edgePanelEnabled: Boolean = true,
     val edgePanelSide: EdgePanelSide = EdgePanelSide.RIGHT,
     val showAlphabetIndex: Boolean = true,
     val activeProfile: HomeProfile = HomeProfile.LIBRE,
@@ -262,10 +351,31 @@ data class DevicePulse(
     val isMusicActive: Boolean = false
 )
 
+/**
+ * Live media playback state for Isla Kroma.
+ * Never fabricates generic placeholder copy — shows real metadata or icon+wave only.
+ */
+data class MediaIslandState(
+    val isVisible: Boolean = false,
+    val isPlaying: Boolean = false,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val artwork: ImageBitmap? = null,
+    val sourcePackage: String? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val pausedSinceMs: Long? = null
+) {
+    val hasRealMetadata: Boolean get() = !title.isNullOrBlank()
+    val hasTimeline: Boolean get() = durationMs > 0L
+}
+
 data class QuickSystemAction(
     val id: String,
     val title: String,
     val subtitle: String,
     val keywords: List<String>,
-    @DrawableRes val iconRes: Int
+    @DrawableRes val iconRes: Int,
+    val payload: String? = null
 )

@@ -32,11 +32,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.AppIconRenderer
 import com.example.model.AppInfo
 import com.example.model.IconShapeStyle
 import com.example.ui.theme.KromaColorTokens
@@ -53,13 +56,130 @@ import com.example.ui.theme.toPressedShape
 import kotlin.math.roundToInt
 
 /**
+ * Shared icon artwork renderer guaranteeing:
+ * 1. Normal mode: ALWAYS renders the app's real full-color icon with ZERO tinting, cleanly clipped
+ *    to Kroma's chosen Expressive shape mask.
+ * 2. Themed Material You mode: ONLY tints the app's genuine validated Android 13+ monochrome layer
+ *    (`app.monochromeIcon`) over `primaryContainer`. If the app does not ship a monochrome layer,
+ *    renders its real full-color icon — never a blank colored circle or invented glyph.
+ * 3. Fallback: If `app.icon` is ever missing, immediately falls back to the system's real icon for
+ *    that app (`getApplicationIcon` -> `defaultActivityIcon`) so no empty slot ever appears.
+ */
+@Composable
+fun AppIconArtwork(
+    app: AppInfo,
+    shape: Shape,
+    size: Dp,
+    themedIcons: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+
+    val monochromeBitmap = if (themedIcons) app.monochromeIcon else null
+    val fallbackFullColor = remember(app.packageName, app.icon) {
+        if (app.icon != null) {
+            null
+        } else {
+            val pm = context.packageManager
+            runCatching {
+                AppIconRenderer.renderDrawable(
+                    pm.getApplicationIcon(app.packageName),
+                    extractMonochrome = false
+                )?.fullColor
+            }.getOrNull() ?: runCatching {
+                AppIconRenderer.renderDrawable(
+                    pm.defaultActivityIcon,
+                    extractMonochrome = false
+                )?.fullColor
+            }.getOrNull()
+        }
+    }
+
+    val resolvedFullColor = app.icon ?: fallbackFullColor
+
+    if (monochromeBitmap != null) {
+        val monoTint = remember(scheme.onPrimaryContainer) {
+            ColorFilter.tint(scheme.onPrimaryContainer, BlendMode.SrcIn)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .background(scheme.primaryContainer)
+        ) {
+            Image(
+                bitmap = monochromeBitmap,
+                contentDescription = app.label,
+                contentScale = ContentScale.Crop,
+                colorFilter = monoTint,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else if (resolvedFullColor != null) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+        ) {
+            Image(
+                bitmap = resolvedFullColor,
+                contentDescription = app.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .background(scheme.surfaceContainerHigh)
+        ) {
+            Text(
+                text = app.label.take(1).uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                color = scheme.onSurface
+            )
+        }
+    }
+}
+
+/**
  * Kroma Expressive App Icon:
  * - Press feedback: scales to 0.9f with subtle corner morph using MaterialTheme.motionScheme.fastSpatialSpec()
  *   and rebounds cleanly on release.
- * - Full-color icons by default or full M3 themed monochrome (primaryContainer + onPrimaryContainer, never desaturated gray).
+ * - Full-color icons by default; real Material You monochrome layer ONLY when enabled and provided by the app.
  * - Captures window bounds so apps open cleanly from the tapped icon via ActivityOptions.makeClipRevealAnimation.
  * - Plain readable labels with subtle shadow protection over wallpaper (no pill behind each name).
  */
+@Composable
+fun NotificationCountBadge(
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+    val scheme = MaterialTheme.colorScheme
+    val label = if (count > 99) "99+" else count.toString()
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(com.example.ui.theme.KromaPillShape)
+            .background(scheme.primary)
+            .padding(horizontal = 5.dp, vertical = 1.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onPrimary,
+            maxLines = 1
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveAppIcon(
@@ -69,6 +189,7 @@ fun ExpressiveAppIcon(
     showLabel: Boolean = true,
     overWallpaper: Boolean = true,
     themedIcons: Boolean = false,
+    notificationCount: Int = 0,
     onClick: () -> Unit,
     onClickWithBounds: ((View, Rect) -> Unit)? = null,
     onDoubleClick: (() -> Unit)? = null,
@@ -90,15 +211,6 @@ fun ExpressiveAppIcon(
     )
 
     val activeShape = if (pressed) iconShapeStyle.toPressedShape() else iconShapeStyle.toComposeShape()
-    val containerBg = if (themedIcons) scheme.primaryContainer else scheme.surfaceContainerHigh
-
-    val themedColorFilter = remember(themedIcons, scheme.onPrimaryContainer) {
-        if (themedIcons) {
-            ColorFilter.tint(scheme.onPrimaryContainer, BlendMode.SrcIn)
-        } else {
-            null
-        }
-    }
 
     val wallpaperTextShadow = remember {
         Shadow(
@@ -133,41 +245,34 @@ fun ExpressiveAppIcon(
             .testTag("app_icon_${app.packageName}")
     ) {
         Box(
-            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(iconSize)
-                .onGloballyPositioned { coords ->
-                    val b = coords.boundsInWindow()
-                    iconBounds = Rect(
-                        b.left.roundToInt(),
-                        b.top.roundToInt(),
-                        b.right.roundToInt(),
-                        b.bottom.roundToInt()
-                    )
-                }
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .clip(activeShape)
-                .background(containerBg)
         ) {
-            if (app.icon != null) {
-                Image(
-                    bitmap = app.icon,
-                    contentDescription = app.label,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = themedColorFilter,
+            AppIconArtwork(
+                app = app,
+                shape = activeShape,
+                size = iconSize,
+                themedIcons = themedIcons,
+                modifier = Modifier
+                    .onGloballyPositioned { coords ->
+                        val b = coords.boundsInWindow()
+                        iconBounds = Rect(
+                            b.left.roundToInt(),
+                            b.top.roundToInt(),
+                            b.right.roundToInt(),
+                            b.bottom.roundToInt()
+                        )
+                    }
+            )
+            if (notificationCount > 0) {
+                NotificationCountBadge(
+                    count = notificationCount,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(if (themedIcons) KromaSpacing.sm else 0.dp)
-                        .clip(activeShape)
-                )
-            } else {
-                Text(
-                    text = app.label.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    color = if (themedIcons) scheme.onPrimaryContainer else scheme.primary
+                        .align(Alignment.TopEnd)
+                        .testTag("badge_${app.packageName}")
                 )
             }
         }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -43,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -85,10 +87,9 @@ import kotlin.math.abs
  * Kroma Expressive App Drawer:
  * - Clean tonal M3 Expressive canvas (no glass box wrapping the grid).
  * - Fixed top pill search bar.
- * - Expressive FilterChip category strip (state conveyed by shape + check icon + emphasized label).
- * - Live magnifying A–Z index rail: letter under finger scales 1.6x, neighbors 1.3x and 1.1x via
- *   MaterialTheme.motionScheme.fastSpatialSpec(), floating tonal bubble, haptic tick per letter,
- *   and animated scroll to section.
+ * - Expressive FilterChip auto-category strip (Social, Media, Trabajo, Finanzas, Juegos, Web, Útiles, Sistema).
+ * - On-device time-of-day suggestions strip ("Para tu mañana / tarde / noche") above the grid.
+ * - Live magnifying A–Z index rail with 1.6x/1.3x/1.1x fastSpatialSpec magnification + haptic ticks.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,6 +97,8 @@ fun AppDrawerScreen(
     isLoading: Boolean,
     settings: LauncherSettings,
     drawerApps: List<AppInfo>,
+    suggestedApps: List<AppInfo> = emptyList(),
+    suggestedHeaderLabel: String = "",
     availableCategories: List<AppCategory>,
     selectedCategory: AppCategory,
     query: String,
@@ -116,12 +119,17 @@ fun AppDrawerScreen(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
 
-    val letterIndexMap = remember(drawerApps) {
+    val showSuggestionsHeader = query.isBlank() &&
+        selectedCategory == AppCategory.ALL &&
+        suggestedApps.isNotEmpty()
+    val headerOffset = if (showSuggestionsHeader) 1 else 0
+
+    val letterIndexMap = remember(drawerApps, headerOffset) {
         val map = LinkedHashMap<Char, Int>()
         drawerApps.forEachIndexed { idx, app ->
             val first = app.label.trim().firstOrNull()?.uppercaseChar() ?: '#'
             val key = if (first in 'A'..'Z') first else '#'
-            if (key !in map) map[key] = idx
+            if (key !in map) map[key] = idx + headerOffset
         }
         map
     }
@@ -250,7 +258,7 @@ fun AppDrawerScreen(
                 }
             }
 
-            // Expressive FilterChip category strip (only when multiple categories exist)
+            // Expressive FilterChip auto-category strip
             if (availableCategories.size > 1 && query.isBlank()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
@@ -363,6 +371,74 @@ fun AppDrawerScreen(
                             horizontalArrangement = Arrangement.spacedBy(KromaSpacing.xs),
                             modifier = Modifier.fillMaxSize()
                         ) {
+                            // On-device time-of-day smart suggestions card (zero cloud)
+                            if (showSuggestionsHeader) {
+                                item(
+                                    key = "drawer_time_suggestions",
+                                    span = { GridItemSpan(maxLineSpan) }
+                                ) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.extraLarge,
+                                        color = scheme.surfaceContainerLow,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = KromaSpacing.xs)
+                                            .testTag("drawer_time_suggestions")
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
+                                            modifier = Modifier.padding(
+                                                horizontal = KromaSpacing.md,
+                                                vertical = KromaSpacing.md
+                                            )
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(KromaSpacing.xs)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_sym_timer),
+                                                    contentDescription = null,
+                                                    tint = scheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = suggestedHeaderLabel.ifBlank { "Sugeridas para ahora" },
+                                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                                    color = scheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                suggestedApps.take(4).forEach { app ->
+                                                    val secondaryPkg = doubleTapShortcuts[app.packageName]
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        ExpressiveAppIcon(
+                                                            app = app,
+                                                            iconShapeStyle = settings.iconShapeStyle,
+                                                            iconSize = iconDp,
+                                                            showLabel = true,
+                                                            overWallpaper = false,
+                                                            themedIcons = settings.themedIcons,
+                                                            notificationCount = if (settings.showNotificationBadges) app.notificationCount else 0,
+                                                            onClick = { onLaunchApp(app, null, null) },
+                                                            onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
+                                                            onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
+                                                            onLongClick = { onLongPressApp(app) }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             items(drawerApps, key = { it.componentKey }) { app ->
                                 val secondaryPkg = doubleTapShortcuts[app.packageName]
                                 ExpressiveAppIcon(
@@ -372,6 +448,7 @@ fun AppDrawerScreen(
                                     showLabel = true,
                                     overWallpaper = false,
                                     themedIcons = settings.themedIcons,
+                                    notificationCount = if (settings.showNotificationBadges) app.notificationCount else 0,
                                     onClick = { onLaunchApp(app, null, null) },
                                     onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
                                     onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
@@ -381,7 +458,6 @@ fun AppDrawerScreen(
                         }
 
                         if (showIndex) {
-                            // Live magnifying A–Z index rail (1.6x active, 1.3x / 1.1x neighbors via fastSpatialSpec)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.SpaceEvenly,
@@ -484,7 +560,6 @@ fun AppDrawerScreen(
                             }
                         }
 
-                        // Large floating tonal letter bubble via MaterialTheme.motionScheme.fastSpatialSpec()
                         androidx.compose.animation.AnimatedVisibility(
                             visible = activeLetter != null,
                             enter = scaleIn(

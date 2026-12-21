@@ -27,7 +27,8 @@ class MainActivity : ComponentActivity() {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            launcherViewModel.refreshInstalledApps()
+            val changedPackage = intent?.data?.schemeSpecificPart
+            launcherViewModel.onPackageChanged(changedPackage)
             launcherViewModel.validatePlacedWidgets()
         }
     }
@@ -71,9 +72,16 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         launcherViewModel.startWidgetHostListening()
+        launcherViewModel.startMediaListening()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        launcherViewModel.refreshSystemBindings()
     }
 
     override fun onStop() {
+        launcherViewModel.stopMediaListening()
         launcherViewModel.stopWidgetHostListening()
         super.onStop()
     }

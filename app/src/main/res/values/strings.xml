@@ -20,4 +20,25 @@
     <string name="cd_delete_note">Eliminar nota</string>
     <string name="cd_focus_play_pause">Iniciar o pausar temporizador de enfoque</string>
     <string name="cd_focus_reset">Reiniciar temporizador de enfoque</string>
+    <string name="media_listener_label">Isla Kroma · Medios en vivo</string>
+    <string name="media_access_title">Isla Kroma en vivo</string>
+    <string name="media_access_subtitle_granted">Activo · título, artista, carátula y progreso real</string>
+    <string name="media_access_subtitle_needed">Activa el acceso a notificaciones para ver canción y carátula reales</string>
+    <string name="media_access_dialog_title">Acceso a sesiones de medios</string>
+    <string name="media_access_dialog_body">Android requiere el permiso de acceso a notificaciones para que Kroma pueda leer la sesión multimedia activa (título, artista, carátula, progreso y controles de apps como BitChord o Spotify). Kroma no lee ni guarda tus notificaciones personales.</string>
+    <string name="media_access_dialog_confirm">Abrir permisos</string>
+    <string name="media_access_dialog_dismiss">Ahora no</string>
+    <string name="media_access_enable_chip">Activar título y carátula</string>
+    <string name="cd_media_previous">Anterior</string>
+    <string name="cd_media_next">Siguiente</string>
+    <string name="cd_media_play">Reproducir</string>
+    <string name="cd_media_pause">Pausar</string>
+    <string name="cd_media_open_app">Abrir reproductor</string>
+    <string name="accessibility_service_label">Kroma · Gestos del sistema</string>
+    <string name="accessibility_service_description">Permite que Kroma ejecute únicamente tus gestos de pantalla de inicio: bloquear la pantalla con doble toque y abrir el panel de notificaciones. No lee el contenido de tu pantalla.</string>
+    <string name="accessibility_dialog_title">Gestos del sistema</string>
+    <string name="accessibility_dialog_body">Para bloquear la pantalla con doble toque o bajar la cortina de notificaciones, Android requiere activar el servicio de accesibilidad de Kroma. Solo ejecuta esos dos gestos y nunca lee tu pantalla.</string>
+    <string name="accessibility_dialog_confirm">Abrir accesibilidad</string>
+    <string name="island_active_call">Llamada en curso</string>
+    <string name="search_contacts_permission_cta">Permitir buscar contactos</string>
 </resources>
