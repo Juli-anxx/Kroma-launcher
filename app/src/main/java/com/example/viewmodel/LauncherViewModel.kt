@@ -19,11 +19,8 @@ import com.example.data.PersistedLauncherData
 import com.example.data.RawInstalledApp
 import com.example.data.SmartFolderNamer
 import com.example.data.TimeOfDayIntelligence
-import com.example.media.KromaNotificationListenerService
-import com.example.model.ActiveCallState
 import com.example.model.AppCategory
 import com.example.model.AppInfo
-import com.example.model.AppNotificationBadge
 import com.example.model.CategoryBarPosition
 import com.example.model.ClockStyle
 import com.example.model.ContactSearchResult
@@ -49,7 +46,6 @@ import com.example.model.UpcomingCalendarEvent
 import com.example.model.WallpaperPreset
 import com.example.model.WidgetProviderGroup
 import com.example.model.WidgetStack
-import com.example.service.KromaAccessibilityService
 import com.example.widget.KromaAppWidgetManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,8 +98,6 @@ data class LauncherUiState(
     val recentApps: List<AppInfo> = emptyList(),
     val devicePulse: DevicePulse = DevicePulse(),
     val mediaState: MediaIslandState = MediaIslandState(),
-    val activeCall: ActiveCallState = ActiveCallState(),
-    val notificationBadges: Map<String, AppNotificationBadge> = emptyMap(),
     val upcomingEvent: UpcomingCalendarEvent? = null,
     val quickNotes: List<QuickNote> = emptyList(),
     val focusDurationMinutes: Int = 25,
@@ -129,12 +123,8 @@ data class LauncherUiState(
     val isVaultPromptOpen: Boolean = false,
     val isVaultSetupOpen: Boolean = false,
     val installedIconPacks: List<InstalledIconPack> = emptyList(),
-    val hasNotificationAccess: Boolean = false,
-    val hasAccessibilityAccess: Boolean = false,
     val hasContactsPermission: Boolean = false,
     val hasCalendarPermission: Boolean = false,
-    val isMediaAccessDialogOpen: Boolean = false,
-    val isAccessibilityDialogOpen: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -237,42 +227,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(mediaState = media) }
             }
         }
-        viewModelScope.launch {
-            mediaBridge.hasNotificationAccess.collect { granted ->
-                _uiState.update { it.copy(hasNotificationAccess = granted) }
-            }
-        }
-        viewModelScope.launch {
-            KromaNotificationListenerService.activeCall.collect { call ->
-                _uiState.update { it.copy(activeCall = call) }
-            }
-        }
-        viewModelScope.launch {
-            KromaAccessibilityService.isConnected.collect { connected ->
-                val enabled = connected || KromaAccessibilityService.isEnabled(getApplication())
-                _uiState.update { it.copy(hasAccessibilityAccess = enabled) }
-            }
-        }
     }
 
     fun startMediaListening() = mediaBridge.startListening()
     fun stopMediaListening() = mediaBridge.stopListening()
-    fun refreshMediaAccess() = mediaBridge.refreshNotificationAccessAndBind()
     fun toggleMediaPlayPause() = mediaBridge.togglePlayPause()
     fun skipMediaNext() = mediaBridge.skipNext()
     fun skipMediaPrevious() = mediaBridge.skipPrevious()
 
     fun refreshSystemBindings() {
-        mediaBridge.refreshNotificationAccessAndBind()
+        mediaBridge.refreshAudioState()
         val app = getApplication<Application>()
         val contactsGranted = LocalDeviceQueries.hasContactsPermission(app)
         val calendarGranted = LocalDeviceQueries.hasCalendarPermission(app)
-        val accessibilityGranted = KromaAccessibilityService.isEnabled(app)
         _uiState.update {
             it.copy(
                 hasContactsPermission = contactsGranted,
-                hasCalendarPermission = calendarGranted,
-                hasAccessibilityAccess = accessibilityGranted
+                hasCalendarPermission = calendarGranted
             )
         }
         refreshUpcomingCalendarEvent()
@@ -307,46 +278,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showMessage("Copiado al portapapeles")
     }
 
-    fun openMediaAccessDialog() {
-        _uiState.update { it.copy(isMediaAccessDialogOpen = true) }
-    }
-
-    fun dismissMediaAccessDialog() {
-        _uiState.update { it.copy(isMediaAccessDialogOpen = false) }
-    }
-
-    fun openNotificationAccessSettings() {
-        _uiState.update { it.copy(isMediaAccessDialogOpen = false) }
-        runCatching {
-            getApplication<Application>().startActivity(
-                KromaNotificationListenerService.buildSettingsIntent()
-            )
-        }.onFailure {
-            showMessage("No se pudo abrir acceso a notificaciones")
-        }
-    }
-
-    fun openAccessibilityDialog() {
-        _uiState.update { it.copy(isAccessibilityDialogOpen = true) }
-    }
-
-    fun dismissAccessibilityDialog() {
-        _uiState.update { it.copy(isAccessibilityDialogOpen = false) }
-    }
-
-    fun openAccessibilitySettings() {
-        _uiState.update { it.copy(isAccessibilityDialogOpen = false) }
-        runCatching {
-            getApplication<Application>().startActivity(
-                KromaAccessibilityService.buildSettingsIntent()
-            )
-        }.onFailure {
-            showMessage("No se pudo abrir accesibilidad")
-        }
-    }
-
     fun openActiveMediaApp() {
-        if (mediaBridge.launchActiveSessionActivity()) return
         val current = _uiState.value
         val targetPkg = current.mediaState.sourcePackage
             ?: current.allApps.firstOrNull { app ->
@@ -375,13 +307,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             combine(
                 rawAppsFlow,
-                prefsRepo.launcherDataFlow,
-                KromaNotificationListenerService.notificationBadges
-            ) { rawApps, persisted, badges ->
+                prefsRepo.launcherDataFlow
+            ) { rawApps, persisted ->
                 projectState(
                     rawApps = rawApps,
                     persisted = persisted,
-                    badges = badges,
                     requestedCategory = _uiState.value.selectedCategory,
                     query = _uiState.value.searchQuery
                 )
@@ -422,8 +352,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             quickNotes = projected.quickNotes,
                             placedWidgets = projected.placedWidgets,
                             widgetStacks = projected.widgetStacks,
-                            visibleWidgetStacks = projected.visibleWidgetStacks,
-                            notificationBadges = projected.notificationBadges
+                            visibleWidgetStacks = projected.visibleWidgetStacks
                         )
                     }
 
@@ -535,14 +464,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val placedWidgets: List<PlacedWidget>,
         val widgetStacks: List<WidgetStack>,
         val visibleWidgetStacks: List<WidgetStack>,
-        val notificationBadges: Map<String, AppNotificationBadge>,
         val hadOrphanedWidgets: Boolean
     )
 
     private fun projectState(
         rawApps: List<RawInstalledApp>,
         persisted: PersistedLauncherData,
-        badges: Map<String, AppNotificationBadge>,
         requestedCategory: AppCategory,
         query: String
     ): ProjectedData {
@@ -557,7 +484,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 isSystemApp = raw.isSystemApp,
                 launchCount = persisted.launchCounts[raw.packageName] ?: 0,
                 lastLaunchedAt = persisted.lastLaunched[raw.packageName] ?: 0L,
-                notificationCount = badges[raw.packageName]?.count ?: 0
+                notificationCount = 0
             )
         }
 
@@ -689,7 +616,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             placedWidgets = prunedStacks.flatMap { it.widgets },
             widgetStacks = prunedStacks,
             visibleWidgetStacks = visibleStacks,
-            notificationBadges = badges,
             hadOrphanedWidgets = hadOrphans
         )
     }
@@ -1579,16 +1505,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         when (action) {
             GestureAction.OPEN_SEARCH -> openSearch()
             GestureAction.OPEN_DRAWER -> _navEvents.tryEmit(LauncherNavEvent.NavigateToPage(2))
-            GestureAction.EXPAND_NOTIFICATIONS -> {
-                if (!KromaAccessibilityService.performExpandNotifications()) {
-                    openAccessibilityDialog()
-                }
-            }
-            GestureAction.SLEEP_SCREEN -> {
-                if (!KromaAccessibilityService.performLockScreen()) {
-                    openAccessibilityDialog()
-                }
-            }
+            GestureAction.EXPAND_NOTIFICATIONS -> openSearch()
+            GestureAction.SLEEP_SCREEN -> openOverview()
             GestureAction.OPEN_OVERVIEW -> openOverview()
             GestureAction.SWITCH_MODE -> cycleHomeProfile(1)
             GestureAction.OPEN_FOCUS_HUB -> openFocusSheet()

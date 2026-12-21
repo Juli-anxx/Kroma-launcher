@@ -76,7 +76,6 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.ActiveCallState
 import com.example.model.AppInfo
 import com.example.model.DevicePulse
 import com.example.model.HomeProfile
@@ -128,9 +127,7 @@ fun HomeScreen(
     doubleTapShortcuts: Map<String, String>,
     devicePulse: DevicePulse,
     mediaState: MediaIslandState = MediaIslandState(),
-    activeCall: ActiveCallState = ActiveCallState(),
     upcomingEvent: UpcomingCalendarEvent? = null,
-    hasNotificationAccess: Boolean = false,
     focusRunning: Boolean,
     focusRemainingSeconds: Int,
     drawerProgressProvider: () -> Float,
@@ -140,9 +137,7 @@ fun HomeScreen(
     onMediaNext: () -> Unit = {},
     onMediaPrevious: () -> Unit = {},
     onOpenMediaApp: () -> Unit = {},
-    onRequestMediaAccess: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
-    onOpenCallApp: (String) -> Unit = {},
     onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
     onLaunchPackage: (String) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
@@ -173,8 +168,7 @@ fun HomeScreen(
     val isEventImminent = upcomingEvent != null &&
         (upcomingEvent.startTimeMillis - nowMillis) in -60_000L..(45 * 60_000L)
 
-    val hasLiveActivity = activeCall.isActive ||
-        focusRunning ||
+    val hasLiveActivity = focusRunning ||
         mediaState.isVisible ||
         isEventImminent ||
         devicePulse.isCharging ||
@@ -244,22 +238,18 @@ fun HomeScreen(
                 LiveKromaCapsule(
                     visible = hasLiveActivity,
                     settings = settings,
-                    activeCall = activeCall,
                     focusRunning = focusRunning,
                     focusRemainingSeconds = focusRemainingSeconds,
                     mediaState = mediaState,
                     imminentEvent = if (isEventImminent) upcomingEvent else null,
                     devicePulse = devicePulse,
-                    hasNotificationAccess = hasNotificationAccess,
                     onToggleFocusTimer = onToggleFocusTimer,
                     onToggleTorch = onToggleTorch,
                     onMediaPlayPause = onMediaPlayPause,
                     onMediaNext = onMediaNext,
                     onMediaPrevious = onMediaPrevious,
                     onOpenMediaApp = onOpenMediaApp,
-                    onRequestMediaAccess = onRequestMediaAccess,
                     onOpenCalendar = onOpenCalendar,
-                    onOpenCallApp = onOpenCallApp,
                     onOpenFocusSheet = onOpenFocusSheet
                 )
             }
@@ -523,22 +513,18 @@ private fun EditorialClock(
 fun LiveKromaCapsule(
     visible: Boolean,
     settings: LauncherSettings,
-    activeCall: ActiveCallState = ActiveCallState(),
     focusRunning: Boolean,
     focusRemainingSeconds: Int,
     mediaState: MediaIslandState,
     imminentEvent: UpcomingCalendarEvent? = null,
     devicePulse: DevicePulse = DevicePulse(),
-    hasNotificationAccess: Boolean = true,
     onToggleFocusTimer: () -> Unit,
     onToggleTorch: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrevious: () -> Unit,
     onOpenMediaApp: () -> Unit,
-    onRequestMediaAccess: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
-    onOpenCallApp: (String) -> Unit = {},
     onOpenFocusSheet: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -560,11 +546,10 @@ fun LiveKromaCapsule(
         label = "capsule_corner_morph"
     )
 
-    val showCallPrimary = activeCall.isActive
-    val showFocusPrimary = !showCallPrimary && focusRunning
-    val showMediaPrimary = !showCallPrimary && !showFocusPrimary && mediaState.isVisible
-    val showEventPrimary = !showCallPrimary && !showFocusPrimary && !showMediaPrimary && imminentEvent != null
-    val showChargingPrimary = !showCallPrimary && !showFocusPrimary && !showMediaPrimary && !showEventPrimary && devicePulse.isCharging
+    val showFocusPrimary = focusRunning
+    val showMediaPrimary = !showFocusPrimary && mediaState.isVisible
+    val showEventPrimary = !showFocusPrimary && !showMediaPrimary && imminentEvent != null
+    val showChargingPrimary = !showFocusPrimary && !showMediaPrimary && !showEventPrimary && devicePulse.isCharging
 
     AnimatedVisibility(
         visible = visible,
@@ -604,59 +589,6 @@ fun LiveKromaCapsule(
                 )
             ) {
                 when {
-                    showCallPrimary -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
-                            modifier = Modifier.testTag("kroma_call_capsule")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(KromaPillShape)
-                                    .background(scheme.primary)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_sym_call),
-                                    contentDescription = null,
-                                    tint = scheme.onPrimary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Text(
-                                text = activeCall.callerName ?: stringResource(R.string.island_active_call),
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                color = scheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 180.dp)
-                            )
-                        }
-                        if (expanded && !activeCall.packageName.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(KromaSpacing.sm))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = KromaSpacing.touchTargetMin)
-                                    .clip(KromaPillShape)
-                                    .background(scheme.primaryContainer)
-                                    .clickable {
-                                        expanded = false
-                                        onOpenCallApp(activeCall.packageName)
-                                    }
-                                    .padding(horizontal = KromaSpacing.md)
-                            ) {
-                                Text(
-                                    text = "Volver a la llamada",
-                                    style = MaterialTheme.typography.labelLargeEmphasized,
-                                    color = scheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
-
                     showMediaPrimary -> {
                         val trackIdentity = Triple(
                             mediaState.sourcePackage,
@@ -793,31 +725,6 @@ fun LiveKromaCapsule(
                                                 color = scheme.primary
                                             )
                                         }
-                                    }
-                                }
-
-                                if (!hasNotificationAccess) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = KromaSpacing.touchTargetMin)
-                                            .clip(KromaPillShape)
-                                            .background(scheme.secondaryContainer)
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onRequestMediaAccess()
-                                            }
-                                            .padding(horizontal = KromaSpacing.md)
-                                            .testTag("kroma_media_enable_access")
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.media_access_enable_chip),
-                                            style = MaterialTheme.typography.labelLargeEmphasized,
-                                            color = scheme.onSecondaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
                                 }
 

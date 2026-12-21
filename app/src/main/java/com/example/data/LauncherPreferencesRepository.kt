@@ -123,9 +123,21 @@ class LauncherPreferencesRepository(private val context: Context) {
         showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
         categoryBarPosition = enumOrDefault(prefs[Keys.CATEGORY_BAR_POS], CategoryBarPosition.RIGHT),
         drawerSortMode = enumOrDefault(prefs[Keys.DRAWER_SORT], DrawerSortMode.ALPHABETICAL),
-        swipeDownAction = enumOrDefault(prefs[Keys.SWIPE_DOWN], GestureAction.OPEN_SEARCH),
+        swipeDownAction = enumOrDefault(prefs[Keys.SWIPE_DOWN], GestureAction.OPEN_SEARCH).let {
+            if (it == GestureAction.EXPAND_NOTIFICATIONS || it == GestureAction.SLEEP_SCREEN) {
+                GestureAction.OPEN_SEARCH
+            } else {
+                it
+            }
+        },
         swipeUpAction = enumOrDefault(prefs[Keys.SWIPE_UP], GestureAction.OPEN_DRAWER),
-        doubleTapAction = enumOrDefault(prefs[Keys.DOUBLE_TAP], GestureAction.SLEEP_SCREEN),
+        doubleTapAction = enumOrDefault(prefs[Keys.DOUBLE_TAP], GestureAction.OPEN_OVERVIEW).let {
+            if (it == GestureAction.SLEEP_SCREEN || it == GestureAction.EXPAND_NOTIFICATIONS) {
+                GestureAction.OPEN_OVERVIEW
+            } else {
+                it
+            }
+        },
         pinchAction = enumOrDefault(prefs[Keys.PINCH_ACTION], GestureAction.OPEN_OVERVIEW),
         dockSwipeCyclesMode = prefs[Keys.DOCK_SWIPE_MODE] ?: true,
         showSearchPillOnHome = prefs[Keys.SHOW_SEARCH_PILL] ?: true,

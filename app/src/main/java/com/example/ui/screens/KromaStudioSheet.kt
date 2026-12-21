@@ -113,14 +113,10 @@ private enum class StudioRailSection(
 fun KromaStudioOverlay(
     settings: LauncherSettings,
     installedIconPacks: List<InstalledIconPack> = emptyList(),
-    hasNotificationAccess: Boolean = false,
     hasCalendarPermission: Boolean = false,
-    hasAccessibilityAccess: Boolean = false,
     initialTab: Int = 0,
     onClose: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
-    onOpenMediaAccessDialog: () -> Unit = {},
-    onOpenAccessibilityDialog: () -> Unit = {},
     onRequestCalendarPermission: () -> Unit = {},
     onSelectProfile: (HomeProfile) -> Unit = {},
     onSetAutoProfileByTime: (Boolean) -> Unit = {},
@@ -131,7 +127,6 @@ fun KromaStudioOverlay(
     onSelectIconPack: (String?) -> Unit = {},
     onSetIconScale: (Float) -> Unit,
     onSetShowHomeLabels: (Boolean) -> Unit,
-    onSetShowNotificationBadges: (Boolean) -> Unit = {},
     onSetThemedIcons: (Boolean) -> Unit,
     onSetEdgePanelEnabled: (Boolean) -> Unit = {},
     onSetEdgePanelSide: (EdgePanelSide) -> Unit = {},
@@ -336,8 +331,7 @@ fun KromaStudioOverlay(
                                             onSetShowHomeLabels = { checked ->
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSetShowHomeLabels(checked)
-                                            },
-                                            onSetShowNotificationBadges = onSetShowNotificationBadges
+                                            }
                                         )
                                     }
                                 }
@@ -345,23 +339,19 @@ fun KromaStudioOverlay(
                                 StudioRailSection.SYSTEM -> {
                                     item {
                                         DefaultLauncherSegmentedCard(
-                                            hasNotificationAccess = hasNotificationAccess,
                                             hasCalendarPermission = hasCalendarPermission,
                                             onSetDefaultLauncher = onSetDefaultLauncher,
-                                            onOpenMediaAccessDialog = onOpenMediaAccessDialog,
                                             onRequestCalendarPermission = onRequestCalendarPermission
                                         )
                                     }
                                     item {
                                         GesturesAndEdgeSection(
                                             settings = settings,
-                                            hasAccessibilityAccess = hasAccessibilityAccess,
                                             onSetEdgePanelEnabled = onSetEdgePanelEnabled,
                                             onSetEdgePanelSide = onSetEdgePanelSide,
                                             onSetSwipeDownAction = onSetSwipeDownAction,
                                             onSetDoubleTapAction = onSetDoubleTapAction,
-                                            onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode,
-                                            onOpenAccessibilityDialog = onOpenAccessibilityDialog
+                                            onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode
                                         )
                                     }
                                     item {
@@ -453,35 +443,27 @@ fun KromaStudioOverlay(
                                 onSetShowHomeLabels = { checked ->
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSetShowHomeLabels(checked)
-                                },
-                                onSetShowNotificationBadges = onSetShowNotificationBadges
+                                }
                             )
                         }
 
                         item(key = "gestures_edge") {
                             GesturesAndEdgeSection(
                                 settings = settings,
-                                hasAccessibilityAccess = hasAccessibilityAccess,
                                 onSetEdgePanelEnabled = onSetEdgePanelEnabled,
                                 onSetEdgePanelSide = onSetEdgePanelSide,
                                 onSetSwipeDownAction = onSetSwipeDownAction,
                                 onSetDoubleTapAction = onSetDoubleTapAction,
-                                onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode,
-                                onOpenAccessibilityDialog = onOpenAccessibilityDialog
+                                onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode
                             )
                         }
 
                         item(key = "default_launcher") {
                             DefaultLauncherSegmentedCard(
-                                hasNotificationAccess = hasNotificationAccess,
                                 hasCalendarPermission = hasCalendarPermission,
                                 onSetDefaultLauncher = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSetDefaultLauncher()
-                                },
-                                onOpenMediaAccessDialog = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenMediaAccessDialog()
                                 },
                                 onRequestCalendarPermission = onRequestCalendarPermission
                             )
@@ -622,18 +604,25 @@ private fun ModesSection(
 @Composable
 private fun GesturesAndEdgeSection(
     settings: LauncherSettings,
-    hasAccessibilityAccess: Boolean,
     onSetEdgePanelEnabled: (Boolean) -> Unit,
     onSetEdgePanelSide: (EdgePanelSide) -> Unit,
     onSetSwipeDownAction: (GestureAction) -> Unit,
     onSetDoubleTapAction: (GestureAction) -> Unit,
-    onSetDockSwipeCyclesMode: (Boolean) -> Unit,
-    onOpenAccessibilityDialog: () -> Unit
+    onSetDockSwipeCyclesMode: (Boolean) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
 
-    val swipeDownOptions = listOf(GestureAction.OPEN_SEARCH, GestureAction.EXPAND_NOTIFICATIONS)
-    val doubleTapOptions = listOf(GestureAction.SLEEP_SCREEN, GestureAction.OPEN_SEARCH, GestureAction.TOGGLE_TORCH)
+    val swipeDownOptions = listOf(
+        GestureAction.OPEN_SEARCH,
+        GestureAction.OPEN_OVERVIEW,
+        GestureAction.OPEN_FOCUS_HUB
+    )
+    val doubleTapOptions = listOf(
+        GestureAction.OPEN_OVERVIEW,
+        GestureAction.OPEN_SEARCH,
+        GestureAction.TOGGLE_TORCH,
+        GestureAction.SWITCH_MODE
+    )
 
     SettingsSectionCard(
         title = "Gestos y Panel de borde",
@@ -733,32 +722,18 @@ private fun GesturesAndEdgeSection(
                 shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5),
                 colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
                 supportingContent = {
-                    val suffix = if (settings.doubleTapAction == GestureAction.SLEEP_SCREEN && !hasAccessibilityAccess) {
-                        " (requiere servicio)"
-                    } else {
-                        ""
-                    }
                     Text(
-                        text = "${settings.doubleTapAction.label}$suffix",
+                        text = settings.doubleTapAction.label,
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.primary
                     )
                 },
                 trailingContent = {
-                    if (!hasAccessibilityAccess) {
-                        Text(
-                            text = "Activar",
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                            color = scheme.primary,
-                            modifier = Modifier.clickable(onClick = onOpenAccessibilityDialog)
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_sym_check),
-                            contentDescription = null,
-                            tint = scheme.primary
-                        )
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_chevron_right),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant
+                    )
                 }
             ) {
                 Text(
@@ -1020,8 +995,7 @@ private fun IconsCustomizationSection(
     onSelectIconShape: (IconShapeStyle) -> Unit,
     onSelectIconPack: (String?) -> Unit,
     onSetIconScale: (Float) -> Unit,
-    onSetShowHomeLabels: (Boolean) -> Unit,
-    onSetShowNotificationBadges: (Boolean) -> Unit
+    onSetShowHomeLabels: (Boolean) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val styles = IconShapeStyle.entries
@@ -1038,7 +1012,7 @@ private fun IconsCustomizationSection(
 
     SettingsSectionCard(
         title = "Iconos",
-        subtitle = "Forma Expressive, packs (appfilter + máscaras), insignias y escala"
+        subtitle = "Forma Expressive, packs (appfilter + máscaras) y escala"
     ) {
         HorizontalMultiBrowseCarousel(
             state = shapeCarouselState,
@@ -1221,62 +1195,32 @@ private fun IconsCustomizationSection(
             modifier = Modifier.testTag("studio_icon_scale_slider")
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            SegmentedListItem(
-                onClick = { onSetShowHomeLabels(!settings.showHomeLabels) },
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
-                colors = ListItemDefaults.segmentedColors(
-                    containerColor = scheme.surfaceContainer,
-                    contentColor = scheme.onSurface
-                ),
-                supportingContent = {
-                    Text(
-                        text = "Mostrar nombres debajo de los iconos",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = settings.showHomeLabels,
-                        onCheckedChange = onSetShowHomeLabels,
-                        modifier = Modifier.testTag("studio_show_labels_switch")
-                    )
-                }
-            ) {
+        SegmentedListItem(
+            onClick = { onSetShowHomeLabels(!settings.showHomeLabels) },
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+            colors = ListItemDefaults.segmentedColors(
+                containerColor = scheme.surfaceContainer,
+                contentColor = scheme.onSurface
+            ),
+            supportingContent = {
                 Text(
-                    text = "Etiquetas en inicio",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
+                    text = "Mostrar nombres debajo de los iconos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            trailingContent = {
+                Switch(
+                    checked = settings.showHomeLabels,
+                    onCheckedChange = onSetShowHomeLabels,
+                    modifier = Modifier.testTag("studio_show_labels_switch")
                 )
             }
-
-            SegmentedListItem(
-                onClick = { onSetShowNotificationBadges(!settings.showNotificationBadges) },
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
-                colors = ListItemDefaults.segmentedColors(
-                    containerColor = scheme.surfaceContainer,
-                    contentColor = scheme.onSurface
-                ),
-                supportingContent = {
-                    Text(
-                        text = "Contador real sobre iconos y vista previa al mantener pulsado",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = settings.showNotificationBadges,
-                        onCheckedChange = onSetShowNotificationBadges,
-                        modifier = Modifier.testTag("studio_badges_switch")
-                    )
-                }
-            ) {
-                Text(
-                    text = "Insignias de notificaciones",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
+        ) {
+            Text(
+                text = "Etiquetas en inicio",
+                style = MaterialTheme.typography.bodyMediumEmphasized
+            )
         }
     }
 }
@@ -1284,10 +1228,8 @@ private fun IconsCustomizationSection(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DefaultLauncherSegmentedCard(
-    hasNotificationAccess: Boolean,
     hasCalendarPermission: Boolean,
     onSetDefaultLauncher: () -> Unit,
-    onOpenMediaAccessDialog: () -> Unit,
     onRequestCalendarPermission: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1297,7 +1239,7 @@ private fun DefaultLauncherSegmentedCard(
     ) {
         SegmentedListItem(
             onClick = onSetDefaultLauncher,
-            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
             colors = ListItemDefaults.segmentedColors(
                 containerColor = scheme.primaryContainer,
                 contentColor = scheme.onPrimaryContainer
@@ -1334,58 +1276,8 @@ private fun DefaultLauncherSegmentedCard(
         }
 
         SegmentedListItem(
-            onClick = onOpenMediaAccessDialog,
-            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = if (hasNotificationAccess) scheme.surfaceContainerLow else scheme.secondaryContainer,
-                contentColor = if (hasNotificationAccess) scheme.onSurface else scheme.onSecondaryContainer
-            ),
-            leadingContent = {
-                Icon(
-                    painter = painterResource(
-                        if (hasNotificationAccess) R.drawable.ic_sym_check else R.drawable.ic_sym_music_note
-                    ),
-                    contentDescription = null,
-                    tint = if (hasNotificationAccess) scheme.primary else scheme.onSecondaryContainer
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = stringResource(
-                        if (hasNotificationAccess) {
-                            R.string.media_access_subtitle_granted
-                        } else {
-                            R.string.media_access_subtitle_needed
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (hasNotificationAccess) {
-                        scheme.onSurfaceVariant
-                    } else {
-                        scheme.onSecondaryContainer.copy(alpha = 0.85f)
-                    }
-                )
-            },
-            trailingContent = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_sym_chevron_right),
-                    contentDescription = null,
-                    tint = if (hasNotificationAccess) scheme.onSurfaceVariant else scheme.onSecondaryContainer
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("studio_media_access_button")
-        ) {
-            Text(
-                text = stringResource(R.string.media_access_title),
-                style = MaterialTheme.typography.titleMediumEmphasized
-            )
-        }
-
-        SegmentedListItem(
             onClick = onRequestCalendarPermission,
-            shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
             colors = ListItemDefaults.segmentedColors(
                 containerColor = scheme.surfaceContainerLow,
                 contentColor = scheme.onSurface

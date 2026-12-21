@@ -122,7 +122,7 @@ data class WidgetProviderGroup(
 )
 
 /**
- * Live unread notification preview for an app (sourced from KromaNotificationListenerService).
+ * Notification preview data model for app badge display.
  */
 data class NotificationPreview(
     val key: String,
@@ -326,7 +326,7 @@ data class LauncherSettings(
     val drawerSortMode: DrawerSortMode = DrawerSortMode.ALPHABETICAL,
     val swipeDownAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
-    val doubleTapAction: GestureAction = GestureAction.SLEEP_SCREEN,
+    val doubleTapAction: GestureAction = GestureAction.OPEN_OVERVIEW,
     val pinchAction: GestureAction = GestureAction.OPEN_OVERVIEW,
     val dockSwipeCyclesMode: Boolean = true,
     val showSearchPillOnHome: Boolean = true,

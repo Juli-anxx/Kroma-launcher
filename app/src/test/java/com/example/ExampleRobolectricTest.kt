@@ -31,7 +31,6 @@ import com.example.data.LauncherPreferencesRepository
 import com.example.data.MediaPlaybackBridge
 import com.example.data.SmartFolderNamer
 import com.example.data.TimeOfDayIntelligence
-import com.example.media.KromaNotificationListenerService
 import com.example.model.AppCategory
 import com.example.model.AppInfo
 import com.example.model.CustomIconOverride
@@ -40,7 +39,6 @@ import com.example.model.LauncherFolder
 import com.example.model.MediaIslandState
 import com.example.model.PlacedWidget
 import com.example.model.WidgetStack
-import com.example.service.KromaAccessibilityService
 import com.example.widget.KromaAppWidgetManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -234,14 +232,10 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("studio_icon_pack_carousel"))
         composeRule.onNodeWithTag("studio_icon_pack_carousel").assertIsDisplayed()
 
-        // Verify Isla Kroma live media access explanation dialog opens and closes cleanly
+        // Verify default launcher settings card renders cleanly (no restricted permission dialogs)
         composeRule.onNodeWithTag("studio_list")
-            .performScrollToNode(hasTestTag("studio_media_access_button"))
-        composeRule.onNodeWithTag("studio_media_access_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("media_access_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("media_access_dismiss").performClick()
-        composeRule.waitForIdle()
+            .performScrollToNode(hasTestTag("studio_default_launcher_button"))
+        composeRule.onNodeWithTag("studio_default_launcher_button").assertIsDisplayed()
 
         composeRule.onNodeWithTag("studio_list")
             .performScrollToNode(hasTestTag("studio_advanced_toggle"))
@@ -348,15 +342,15 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `notification listener service is registered and media metadata parser extracts real track and artwork`() {
+    fun `no notification listener service is registered and media metadata parser works cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val listenerIntent = Intent("android.service.notification.NotificationListenerService").apply {
             setPackage(context.packageName)
         }
         val services = context.packageManager.queryIntentServices(listenerIntent, 0)
         assertTrue(
-            "KromaNotificationListenerService must be declared in AndroidManifest.xml",
-            services.any { it.serviceInfo.name == KromaNotificationListenerService::class.java.name }
+            "NotificationListenerService must not be declared for Google Play Creator compliance",
+            services.isEmpty()
         )
 
         val artBitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
@@ -558,15 +552,15 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `accessibility service is registered and edge panel plus mode overview open cleanly`() {
+    fun `no accessibility service is registered and edge panel plus mode overview open cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val accIntent = Intent("android.accessibilityservice.AccessibilityService").apply {
             setPackage(context.packageName)
         }
         val services = context.packageManager.queryIntentServices(accIntent, 0)
         assertTrue(
-            "KromaAccessibilityService must be declared in AndroidManifest.xml",
-            services.any { it.serviceInfo.name == KromaAccessibilityService::class.java.name }
+            "AccessibilityService must not be declared for Google Play Creator compliance",
+            services.isEmpty()
         )
 
         composeRule.waitForIdle()

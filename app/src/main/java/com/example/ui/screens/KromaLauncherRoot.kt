@@ -25,15 +25,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,11 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
 import com.example.model.EdgePanelSide
 import com.example.ui.components.AppOptionsSheet
 import com.example.ui.components.EdgePanelHandle
@@ -256,9 +247,7 @@ fun KromaLauncherRoot(
         state.isEdgePanelOpen ||
         state.openFolderId != null ||
         state.isVaultPromptOpen ||
-        state.isVaultSetupOpen ||
-        state.isMediaAccessDialogOpen ||
-        state.isAccessibilityDialogOpen
+        state.isVaultSetupOpen
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
@@ -379,9 +368,7 @@ fun KromaLauncherRoot(
                 doubleTapShortcuts = state.doubleTapShortcuts,
                 devicePulse = state.devicePulse,
                 mediaState = state.mediaState,
-                activeCall = state.activeCall,
                 upcomingEvent = state.upcomingEvent,
-                hasNotificationAccess = state.hasNotificationAccess,
                 focusRunning = state.focusRunning,
                 focusRemainingSeconds = state.focusRemainingSeconds,
                 drawerProgressProvider = { drawerProgress.value },
@@ -391,9 +378,7 @@ fun KromaLauncherRoot(
                 onMediaNext = viewModel::skipMediaNext,
                 onMediaPrevious = viewModel::skipMediaPrevious,
                 onOpenMediaApp = viewModel::openActiveMediaApp,
-                onRequestMediaAccess = viewModel::openMediaAccessDialog,
                 onOpenCalendar = viewModel::openCalendarApp,
-                onOpenCallApp = viewModel::launchPackageByName,
                 onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
                 onLaunchPackage = viewModel::launchPackageByName,
                 onLongPressApp = viewModel::openAppOptions,
@@ -622,14 +607,10 @@ fun KromaLauncherRoot(
             KromaStudioOverlay(
                 settings = state.settings,
                 installedIconPacks = state.installedIconPacks,
-                hasNotificationAccess = state.hasNotificationAccess,
                 hasCalendarPermission = state.hasCalendarPermission,
-                hasAccessibilityAccess = state.hasAccessibilityAccess,
                 initialTab = state.studioInitialTab,
                 onClose = viewModel::closeStudio,
                 onSetDefaultLauncher = viewModel::openDefaultHomeSettings,
-                onOpenMediaAccessDialog = viewModel::openMediaAccessDialog,
-                onOpenAccessibilityDialog = viewModel::openAccessibilityDialog,
                 onRequestCalendarPermission = {
                     calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                 },
@@ -642,7 +623,6 @@ fun KromaLauncherRoot(
                 onSelectIconPack = viewModel::setIconPack,
                 onSetIconScale = viewModel::setIconScale,
                 onSetShowHomeLabels = viewModel::setShowHomeLabels,
-                onSetShowNotificationBadges = viewModel::setShowNotificationBadges,
                 onSetThemedIcons = viewModel::setThemedIcons,
                 onSetEdgePanelEnabled = viewModel::setEdgePanelEnabled,
                 onSetEdgePanelSide = viewModel::setEdgePanelSide,
@@ -737,7 +717,6 @@ fun KromaLauncherRoot(
                 currentDoubleTapTarget = currentDoubleTapApp,
                 allApps = state.allApps,
                 folders = state.folders,
-                notificationBadge = state.notificationBadges[selectedApp.packageName],
                 installedIconPacks = state.installedIconPacks,
                 activeIconPack = state.settings.iconPackPackage,
                 hasCustomIcon = selectedApp.packageName in state.customIconOverrides,
@@ -762,92 +741,6 @@ fun KromaLauncherRoot(
                 onToggleHidden = { viewModel.toggleHideApp(selectedApp) },
                 onOpenAppInfo = { viewModel.openAppInfo(selectedApp) },
                 onUninstall = { viewModel.requestUninstall(selectedApp) }
-            )
-        }
-
-        // Notification Access Explanation Dialog
-        if (state.isMediaAccessDialogOpen) {
-            AlertDialog(
-                onDismissRequest = viewModel::dismissMediaAccessDialog,
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_music_note),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.media_access_dialog_title),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.media_access_dialog_body),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = viewModel::openNotificationAccessSettings,
-                        modifier = Modifier.testTag("media_access_confirm")
-                    ) {
-                        Text(text = stringResource(R.string.media_access_dialog_confirm))
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = viewModel::dismissMediaAccessDialog,
-                        modifier = Modifier.testTag("media_access_dismiss")
-                    ) {
-                        Text(text = stringResource(R.string.media_access_dialog_dismiss))
-                    }
-                },
-                modifier = Modifier.testTag("media_access_dialog")
-            )
-        }
-
-        // Minimal Accessibility Service Dialog (only for Double-Tap Sleep & Pull Notification Shade)
-        if (state.isAccessibilityDialogOpen) {
-            AlertDialog(
-                onDismissRequest = viewModel::dismissAccessibilityDialog,
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_lock),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.accessibility_dialog_title),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.accessibility_dialog_body),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = viewModel::openAccessibilitySettings,
-                        modifier = Modifier.testTag("accessibility_confirm")
-                    ) {
-                        Text(text = stringResource(R.string.accessibility_dialog_confirm))
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = viewModel::dismissAccessibilityDialog,
-                        modifier = Modifier.testTag("accessibility_dismiss")
-                    ) {
-                        Text(text = stringResource(R.string.media_access_dialog_dismiss))
-                    }
-                },
-                modifier = Modifier.testTag("accessibility_dialog")
             )
         }
 
