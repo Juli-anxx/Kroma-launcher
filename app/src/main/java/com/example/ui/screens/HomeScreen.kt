@@ -4,8 +4,7 @@ import android.graphics.Rect
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -16,27 +15,27 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,53 +51,76 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppInfo
 import com.example.model.DevicePulse
 import com.example.model.LauncherSettings
+import com.example.model.PlacedWidget
 import com.example.ui.components.ExpressiveAppIcon
 import com.example.ui.components.FrostedPillContainer
+import com.example.ui.components.HomeWidgetSection
+import com.example.ui.theme.KromaColorTokens
+import com.example.ui.theme.KromaPillShape
+import com.example.ui.theme.KromaSpacing
+import com.example.widget.KromaAppWidgetManager
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Kroma 2026 Home Screen:
- * - Zero wrapping glass boxes around clock or icons; pure full-bleed wallpaper.
- * - Editorial Fraunces SemiBold Italic clock top-left with small date below.
- * - Live-only Magic Capsule (absent at rest; gelatinous spring morph when timer/music/torch is active).
+ * Kroma Expressive Home Screen:
+ * - Zero top app bar, zero bottom nav bar, zero wrapping glass boxes around clock or icons.
+ * - Editorial Google Sans Flex wide/rounded clock (displayLargeEmphasized) left-aligned on wallpaper.
+ * - Live-only Isla Kroma capsule: absent at rest, expands/collapses via spatial size & corner morph (never fade).
+ * - Real Android AppWidgets hosted via AppWidgetHostView.
  * - Direct 4-column app grid with plain soft-shadow labels.
- * - Floating translucent 4-app pill dock with localized wallpaper blur and zero bright border.
- * - Long-press empty space opens Kroma Settings with subtle haptic feedback.
+ * - Floating HorizontalFloatingToolbar dock inside localized blur pill, translating downward with drawer progress.
+ * - Long-press empty canvas opens Expressive ModalBottomSheet (Widgets, Fondo, Ajustes).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(
+    isLoading: Boolean,
     settings: LauncherSettings,
     dockApps: List<AppInfo>,
     homeApps: List<AppInfo>,
+    placedWidgets: List<PlacedWidget>,
+    editingWidgetId: Int?,
+    widgetManager: KromaAppWidgetManager,
     doubleTapShortcuts: Map<String, String>,
     devicePulse: DevicePulse,
     focusRunning: Boolean,
     focusRemainingSeconds: Int,
+    drawerProgressProvider: () -> Float,
     onToggleFocusTimer: () -> Unit,
     onToggleTorch: () -> Unit,
     onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
     onLaunchPackage: (String) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
-    onOpenStudio: () -> Unit,
+    onOpenHomeMenu: () -> Unit,
     onOpenFocusSheet: () -> Unit,
+    onSetEditingWidget: (Int?) -> Unit,
+    onMoveWidget: (Int, Int) -> Unit,
+    onResizeWidget: (Int, Int, Int) -> Unit,
+    onRemoveWidget: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -108,21 +130,26 @@ fun HomeScreen(
     }
 
     val hasLiveActivity = focusRunning || devicePulse.isMusicActive || devicePulse.torchOn
+    val dockSlidePx = with(density) { 128.dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .semantics { isTraversalGroup = true }
             .testTag("home_screen")
     ) {
-        // Background-only long-press detector on empty wallpaper to open Kroma Settings
+        // Background long-press detector on empty wallpaper -> Widgets / Fondo / Ajustes
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(editingWidgetId) {
                     detectTapGestures(
+                        onTap = {
+                            if (editingWidgetId != null) onSetEditingWidget(null)
+                        },
                         onLongPress = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onOpenStudio()
+                            onOpenHomeMenu()
                         }
                     )
                 }
@@ -136,14 +163,15 @@ fun HomeScreen(
                 .navigationBarsPadding()
                 .widthIn(max = 560.dp)
                 .align(Alignment.Center)
-                .padding(bottom = 14.dp)
+                .padding(bottom = KromaSpacing.md)
         ) {
-            // Live-only Magic Capsule — does NOT exist at rest; gelatinous spring morph when active
+            // Live-only Isla Kroma Capsule — absent at rest; spatial size + corner morph when active
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, start = 24.dp, end = 24.dp)
+                    .padding(top = KromaSpacing.sm, start = KromaSpacing.lg, end = KromaSpacing.lg)
+                    .semantics { traversalIndex = 0f }
             ) {
                 LiveKromaCapsule(
                     visible = hasLiveActivity,
@@ -158,26 +186,65 @@ fun HomeScreen(
                 )
             }
 
-            // Editorial Clock: Fraunces SemiBold Italic, left-aligned, generous margin, zero box
+            // Editorial Google Sans Flex wide & rounded clock (no box)
             EditorialClock(
                 nowMillis = nowMillis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 28.dp, end = 28.dp, top = if (hasLiveActivity) 18.dp else 44.dp)
+                    .padding(
+                        start = KromaSpacing.lg,
+                        end = KromaSpacing.lg,
+                        top = if (hasLiveActivity) KromaSpacing.md else KromaSpacing.xl + KromaSpacing.sm
+                    )
+                    .semantics { traversalIndex = 1f }
             )
 
-            // Pure breathing space — wallpaper fully visible without containers
-            Spacer(modifier = Modifier.weight(1f))
+            // Middle canvas: real Android widgets if placed, otherwise pure breathing wallpaper space
+            if (placedWidgets.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md)
+                        .semantics { traversalIndex = 2f }
+                ) {
+                    HomeWidgetSection(
+                        widgets = placedWidgets,
+                        editingWidgetId = editingWidgetId,
+                        widgetManager = widgetManager,
+                        onSetEditingWidget = onSetEditingWidget,
+                        onMoveWidget = onMoveWidget,
+                        onResizeWidget = onResizeWidget,
+                        onRemoveWidget = onRemoveWidget
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
 
-            // 4-Column direct app grid over wallpaper (plain soft-shadow labels, zero boxes)
-            if (homeApps.isNotEmpty()) {
+            // Loading indicator on initial cold load, or 4-column direct app grid over wallpaper
+            if (isLoading && homeApps.isEmpty() && dockApps.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = KromaSpacing.xl)
+                ) {
+                    LoadingIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("home_loading_indicator")
+                    )
+                }
+            } else if (homeApps.isNotEmpty()) {
                 val scaledIconDp = (54f * settings.iconScale).dp
                 val rows = homeApps.take(8).chunked(4)
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(KromaSpacing.md),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = KromaSpacing.md)
+                        .semantics { traversalIndex = 3f }
                         .testTag("home_apps_grid")
                 ) {
                     rows.forEach { rowApps ->
@@ -211,12 +278,13 @@ fun HomeScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(KromaSpacing.lg))
             }
 
-            // Floating translucent 4-app pill dock with localized wallpaper blur and zero bright border
+            // Floating Expressive HorizontalFloatingToolbar dock with localized blur,
+            // smoothly translating down as the App Drawer rises
             if (dockApps.isNotEmpty()) {
-                FloatingBlurDock(
+                FloatingExpressiveDock(
                     apps = dockApps.take(4),
                     settings = settings,
                     doubleTapShortcuts = doubleTapShortcuts,
@@ -225,19 +293,26 @@ fun HomeScreen(
                     onLongPressApp = onLongPressApp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = KromaSpacing.lg)
+                        .graphicsLayer {
+                            val p = drawerProgressProvider()
+                            translationY = p * dockSlidePx
+                            alpha = (1f - p * 1.3f).coerceIn(0f, 1f)
+                        }
+                        .semantics { traversalIndex = 4f }
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EditorialClock(
     nowMillis: Long,
     modifier: Modifier = Modifier
 ) {
-    val localeEs = remember { Locale("es", "ES") }
+    val localeEs = remember { Locale.forLanguageTag("es-ES") }
     val timeText = remember(nowMillis) {
         SimpleDateFormat("HH:mm", localeEs).format(Date(nowMillis))
     }
@@ -249,9 +324,9 @@ private fun EditorialClock(
 
     val textShadow = remember {
         Shadow(
-            color = Color.Black.copy(alpha = 0.38f),
+            color = KromaColorTokens.OnWallpaperShadow,
             offset = Offset(0f, 3f),
-            blurRadius = 14f
+            blurRadius = 12f
         )
     }
 
@@ -261,15 +336,15 @@ private fun EditorialClock(
     ) {
         Text(
             text = timeText,
-            style = MaterialTheme.typography.displayLarge.copy(shadow = textShadow),
-            color = Color.White,
+            style = MaterialTheme.typography.displayLargeEmphasized.copy(shadow = textShadow),
+            color = KromaColorTokens.OnWallpaperPrimary,
             maxLines = 1
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(KromaSpacing.xs))
         Text(
             text = dateText,
             style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
-            color = Color.White.copy(alpha = 0.86f),
+            color = KromaColorTokens.OnWallpaperSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -277,10 +352,11 @@ private fun EditorialClock(
 }
 
 /**
- * Live-only Kroma Capsule:
- * Appears ONLY when Focus timer, music, or flashlight is active.
- * Expands and collapses with a physical gelatinous spring morph — never a linear fade.
+ * Live-only Isla Kroma Capsule:
+ * Appears ONLY when Focus timer, audio playback, or torch is active.
+ * Interruptible size and corner morph via MaterialTheme.motionScheme.defaultSpatialSpec(), never fade.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LiveKromaCapsule(
     visible: Boolean,
@@ -295,34 +371,43 @@ private fun LiveKromaCapsule(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
     val haptic = LocalHapticFeedback.current
 
     val mins = focusRemainingSeconds / 60
     val secs = focusRemainingSeconds % 60
     val timerLabel = String.format(Locale.ROOT, "%02d:%02d", mins, secs)
 
-    val gelatinousSpring = spring<Float>(
-        dampingRatio = 0.56f,
-        stiffness = 340f
-    )
-    val gelatinousSizeSpring = spring<IntSize>(
-        dampingRatio = 0.58f,
-        stiffness = 320f
+    val cornerDp by animateDpAsState(
+        targetValue = if (expanded) 28.dp else 40.dp,
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "capsule_corner_morph"
     )
 
     AnimatedVisibility(
         visible = visible,
-        enter = scaleIn(initialScale = 0.35f, animationSpec = gelatinousSpring) +
-            expandIn(expandFrom = Alignment.Center, animationSpec = gelatinousSizeSpring),
-        exit = scaleOut(targetScale = 0.35f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-            shrinkOut(shrinkTowards = Alignment.Center, animationSpec = spring(stiffness = Spring.StiffnessMedium))
+        enter = scaleIn(
+            initialScale = 0.45f,
+            animationSpec = motion.defaultSpatialSpec()
+        ) + expandIn(
+            expandFrom = Alignment.Center,
+            animationSpec = motion.defaultSpatialSpec()
+        ),
+        exit = scaleOut(
+            targetScale = 0.45f,
+            animationSpec = motion.fastSpatialSpec()
+        ) + shrinkOut(
+            shrinkTowards = Alignment.Center,
+            animationSpec = motion.fastSpatialSpec()
+        )
     ) {
         FrostedPillContainer(
             wallpaperPreset = settings.wallpaperPreset,
             customWallpaperUri = settings.customWallpaperUri,
-            shape = RoundedCornerShape(if (expanded) 28.dp else 50.dp),
+            shape = RoundedCornerShape(cornerDp),
             modifier = Modifier
-                .animateContentSize(animationSpec = gelatinousSizeSpring)
+                .animateContentSize(animationSpec = motion.defaultSpatialSpec())
+                .heightIn(min = KromaSpacing.touchTargetMin)
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     expanded = !expanded
@@ -331,30 +416,32 @@ private fun LiveKromaCapsule(
         ) {
             Column(
                 modifier = Modifier.padding(
-                    horizontal = if (expanded) 18.dp else 14.dp,
-                    vertical = if (expanded) 14.dp else 9.dp
+                    horizontal = if (expanded) KromaSpacing.md else KromaSpacing.md,
+                    vertical = if (expanded) KromaSpacing.md else 12.dp
                 )
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
+                            .size(24.dp)
+                            .clip(KromaPillShape)
                             .background(scheme.primary)
                     ) {
                         Icon(
-                            imageVector = when {
-                                focusRunning -> Icons.Rounded.Timer
-                                isMusicActive -> Icons.Rounded.GraphicEq
-                                else -> Icons.Rounded.FlashlightOn
-                            },
+                            painter = painterResource(
+                                when {
+                                    focusRunning -> R.drawable.ic_sym_timer_filled
+                                    isMusicActive -> R.drawable.ic_sym_graphic_eq
+                                    else -> R.drawable.ic_sym_flashlight
+                                }
+                            ),
                             contentDescription = null,
                             tint = scheme.onPrimary,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                     Text(
@@ -363,27 +450,29 @@ private fun LiveKromaCapsule(
                             isMusicActive -> "Reproduciendo audio"
                             else -> "Linterna activa"
                         },
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
                         color = scheme.onSurface,
                         maxLines = 1
                     )
                 }
 
                 if (expanded) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(KromaSpacing.sm))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
                     ) {
                         if (focusRunning) {
                             IconButton(
                                 onClick = onToggleFocusTimer,
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(KromaPillShape)
                                     .background(scheme.primary)
                             ) {
                                 Icon(
-                                    imageVector = if (focusRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    painter = painterResource(
+                                        if (focusRunning) R.drawable.ic_sym_pause_filled else R.drawable.ic_sym_play_filled
+                                    ),
                                     contentDescription = stringResource(R.string.cd_focus_play_pause),
                                     tint = scheme.onPrimary
                                 )
@@ -391,17 +480,18 @@ private fun LiveKromaCapsule(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .heightIn(min = KromaSpacing.touchTargetMin)
+                                    .clip(KromaPillShape)
                                     .background(scheme.surfaceContainerHighest)
                                     .clickable {
                                         expanded = false
                                         onOpenFocusSheet()
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = KromaSpacing.md)
                             ) {
                                 Text(
                                     text = "Ver Enfoque",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
                                     color = scheme.onSurface
                                 )
                             }
@@ -410,17 +500,18 @@ private fun LiveKromaCapsule(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .heightIn(min = KromaSpacing.touchTargetMin)
+                                    .clip(KromaPillShape)
                                     .background(scheme.primaryContainer)
                                     .clickable {
                                         onToggleTorch()
                                         expanded = false
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = KromaSpacing.md)
                             ) {
                                 Text(
                                     text = "Apagar linterna",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
                                     color = scheme.onPrimaryContainer
                                 )
                             }
@@ -432,8 +523,13 @@ private fun LiveKromaCapsule(
     }
 }
 
+/**
+ * Floating pill Dock built on Material 3 Expressive HorizontalFloatingToolbar
+ * with localized frosted wallpaper blur and zero bright border.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FloatingBlurDock(
+private fun FloatingExpressiveDock(
     apps: List<AppInfo>,
     settings: LauncherSettings,
     doubleTapShortcuts: Map<String, String>,
@@ -442,35 +538,48 @@ private fun FloatingBlurDock(
     onLongPressApp: (AppInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dockIconDp = (52f * settings.iconScale).dp
+    val dockIconDp = (50f * settings.iconScale).dp
 
-    FrostedPillContainer(
-        wallpaperPreset = settings.wallpaperPreset,
-        customWallpaperUri = settings.customWallpaperUri,
-        shape = RoundedCornerShape(34.dp),
-        modifier = modifier.testTag("home_floating_dock")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
     ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+        FrostedPillContainer(
+            wallpaperPreset = settings.wallpaperPreset,
+            customWallpaperUri = settings.customWallpaperUri,
+            shape = KromaPillShape,
+            modifier = Modifier.testTag("home_floating_dock")
         ) {
-            apps.forEach { app ->
-                val secondaryPkg = doubleTapShortcuts[app.packageName]
-                ExpressiveAppIcon(
-                    app = app,
-                    iconShapeStyle = settings.iconShapeStyle,
-                    iconSize = dockIconDp,
-                    showLabel = false,
-                    overWallpaper = true,
-                    themedIcons = settings.themedIcons,
-                    onClick = { onLaunchApp(app, null, null) },
-                    onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
-                    onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
-                    onLongClick = { onLongPressApp(app) }
-                )
+            HorizontalFloatingToolbar(
+                expanded = true,
+                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                    toolbarContainerColor = Color.Transparent
+                ),
+                contentPadding = PaddingValues(horizontal = KromaSpacing.md, vertical = KromaSpacing.sm),
+                shape = KromaPillShape,
+                expandedShadowElevation = 0.dp,
+                collapsedShadowElevation = 0.dp
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    apps.forEach { app ->
+                        val secondaryPkg = doubleTapShortcuts[app.packageName]
+                        ExpressiveAppIcon(
+                            app = app,
+                            iconShapeStyle = settings.iconShapeStyle,
+                            iconSize = dockIconDp,
+                            showLabel = false,
+                            overWallpaper = true,
+                            themedIcons = settings.themedIcons,
+                            onClick = { onLaunchApp(app, null, null) },
+                            onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
+                            onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
+                            onLongClick = { onLongPressApp(app) }
+                        )
+                    }
+                }
             }
         }
     }

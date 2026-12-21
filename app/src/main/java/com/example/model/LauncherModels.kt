@@ -1,35 +1,25 @@
 package com.example.model
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.Weekend
-import androidx.compose.material.icons.rounded.Work
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.R
 
 enum class AppCategory(
     val displayName: String,
     val shortName: String,
-    val icon: ImageVector
+    @DrawableRes val iconRes: Int
 ) {
-    ALL("Todas", "Todas", Icons.Rounded.Apps),
-    COMMUNICATION("Comunicación", "Social", Icons.Rounded.ChatBubble),
-    INTERNET("Internet", "Web", Icons.Rounded.Language),
-    MEDIA("Multimedia", "Media", Icons.Rounded.PlayCircle),
-    PRODUCTIVITY("Productividad", "Trabajo", Icons.Rounded.Work),
-    UTILITIES("Utilidades", "Útiles", Icons.Rounded.Build),
-    GAMES("Juegos", "Juegos", Icons.Rounded.SportsEsports),
-    SYSTEM("Sistema", "Sistema", Icons.Rounded.Settings),
-    HIDDEN("Ocultas", "Ocultas", Icons.Rounded.VisibilityOff);
+    ALL("Todas", "Todas", R.drawable.ic_sym_apps),
+    COMMUNICATION("Comunicación", "Social", R.drawable.ic_sym_chat),
+    INTERNET("Internet", "Web", R.drawable.ic_sym_public),
+    MEDIA("Multimedia", "Media", R.drawable.ic_sym_play_circle),
+    PRODUCTIVITY("Productividad", "Trabajo", R.drawable.ic_sym_work),
+    UTILITIES("Utilidades", "Útiles", R.drawable.ic_sym_build),
+    GAMES("Juegos", "Juegos", R.drawable.ic_sym_games),
+    SYSTEM("Sistema", "Sistema", R.drawable.ic_sym_settings),
+    HIDDEN("Ocultas", "Ocultas", R.drawable.ic_sym_visibility_off);
 
     companion object {
         val assignableCategories = listOf(
@@ -54,8 +44,43 @@ data class AppInfo(
     val componentKey: String get() = "$packageName/$activityName"
 }
 
+/**
+ * Persisted Android AppWidget placed on Kroma's Home screen.
+ */
+data class PlacedWidget(
+    val appWidgetId: Int,
+    val providerPackage: String,
+    val providerClass: String,
+    val colSpan: Int = 4,
+    val rowSpan: Int = 2,
+    val orderIndex: Int = 0
+) {
+    val componentName: ComponentName get() = ComponentName(providerPackage, providerClass)
+}
+
+/**
+ * Individual widget provider option displayed inside the real Widget Picker.
+ */
+data class WidgetProviderItem(
+    val providerInfo: AppWidgetProviderInfo,
+    val label: String,
+    val preview: ImageBitmap?,
+    val defaultColSpan: Int,
+    val defaultRowSpan: Int
+)
+
+/**
+ * Widgets grouped by their host application in the Widget Picker.
+ */
+data class WidgetProviderGroup(
+    val appLabel: String,
+    val packageName: String,
+    val appIcon: ImageBitmap?,
+    val widgets: List<WidgetProviderItem>
+)
+
 enum class HomeLayoutMode(val label: String, val subtitle: String) {
-    FLOWER("Flor", "Pétalos radiales al estilo Smart"),
+    FLOWER("Flor", "Pétalos radiales"),
     ARCH("Arco", "Ergonómico para una sola mano"),
     GRID("Cuadrícula", "Orden expresivo adaptable"),
     HONEYCOMB("Colmena", "Trama orgánica escalonada")
@@ -70,8 +95,8 @@ enum class ClockStyle(val label: String) {
 enum class IconShapeStyle(val label: String) {
     SQUIRCLE("Squircle"),
     CIRCLE("Círculo"),
-    SCALLOP("Flor"),
-    CLOVER("Trébol"),
+    SCALLOP("Suave"),
+    CLOVER("Orgánico"),
     PEBBLE("Guijarro"),
     TEARDROP("Gota")
 }
@@ -94,8 +119,8 @@ enum class WallpaperPreset(val label: String) {
     TERRACOTA_ART("Terracota"),
     BOSQUE_ART("Bosque"),
     COBALTO_ART("Cobalto"),
-    DYNAMIC_MESH("Aura Viva"),
-    CUSTOM_PHOTO("Mi Foto")
+    DYNAMIC_MESH("Aura"),
+    CUSTOM_PHOTO("Tu foto")
 }
 
 enum class ThemeMode(val label: String) {
@@ -111,10 +136,10 @@ enum class DrawerSortMode(val label: String) {
 }
 
 enum class GestureAction(val label: String) {
-    OPEN_SEARCH("Búsqueda inteligente"),
+    OPEN_SEARCH("Búsqueda"),
     OPEN_DRAWER("Abrir cajón de apps"),
     OPEN_FOCUS_HUB("Centro de enfoque"),
-    OPEN_STUDIO("Abrir Kroma Studio"),
+    OPEN_STUDIO("Abrir ajustes"),
     TOGGLE_TORCH("Encender/apagar linterna"),
     OPEN_SETTINGS("Ajustes del sistema")
 }
@@ -127,7 +152,7 @@ enum class EdgePanelSide(val label: String) {
 enum class HomeProfile(
     val label: String,
     val subtitle: String,
-    val icon: ImageVector,
+    @DrawableRes val iconRes: Int,
     val recommendedPalette: PalettePreset,
     val recommendedWallpaper: WallpaperPreset,
     val recommendedTheme: ThemeMode,
@@ -136,16 +161,16 @@ enum class HomeProfile(
     LIBRE(
         label = "Libre",
         subtitle = "Tu diseño personal",
-        icon = Icons.Rounded.WbSunny,
+        iconRes = R.drawable.ic_sym_sunny,
         recommendedPalette = PalettePreset.TERRACOTA,
         recommendedWallpaper = WallpaperPreset.TERRACOTA_ART,
         recommendedTheme = ThemeMode.DARK,
-        recommendedLayout = HomeLayoutMode.FLOWER
+        recommendedLayout = HomeLayoutMode.GRID
     ),
     TRABAJO(
         label = "Trabajo",
         subtitle = "Enfoque y productividad",
-        icon = Icons.Rounded.Work,
+        iconRes = R.drawable.ic_sym_work,
         recommendedPalette = PalettePreset.COBALTO,
         recommendedWallpaper = WallpaperPreset.COBALTO_ART,
         recommendedTheme = ThemeMode.DARK,
@@ -154,20 +179,20 @@ enum class HomeProfile(
     NOCHE(
         label = "Noche",
         subtitle = "Calma y confort visual",
-        icon = Icons.Rounded.NightsStay,
+        iconRes = R.drawable.ic_sym_nights_stay,
         recommendedPalette = PalettePreset.ORQUIDEA,
         recommendedWallpaper = WallpaperPreset.DYNAMIC_MESH,
         recommendedTheme = ThemeMode.DARK,
-        recommendedLayout = HomeLayoutMode.ARCH
+        recommendedLayout = HomeLayoutMode.GRID
     ),
     FIN_DE_SEMANA(
         label = "Descanso",
         subtitle = "Creativo y relajado",
-        icon = Icons.Rounded.Weekend,
+        iconRes = R.drawable.ic_sym_weekend,
         recommendedPalette = PalettePreset.BOSQUE,
         recommendedWallpaper = WallpaperPreset.BOSQUE_ART,
         recommendedTheme = ThemeMode.DARK,
-        recommendedLayout = HomeLayoutMode.HONEYCOMB
+        recommendedLayout = HomeLayoutMode.GRID
     )
 }
 
@@ -193,9 +218,9 @@ enum class GlassStyle(
     val surfaceAlpha: Float,
     val specularAlpha: Float
 ) {
-    LIQUID("Cristal Líquido", "Blur vivo estilo iOS + brillo especular", 20f, 0.44f, 0.34f),
-    FROSTED("Escarchado", "Translucidez equilibrada", 14f, 0.62f, 0.24f),
-    TONAL("M3 Tonal", "Superficies sólidas expresivas", 4f, 0.84f, 0.12f)
+    LIQUID("Translúcido", "Blur localizado suave", 22f, 0.44f, 0.0f),
+    FROSTED("Escarchado", "Translucidez equilibrada", 14f, 0.62f, 0.0f),
+    TONAL("Tonal", "Superficies tonales puras", 0f, 0.88f, 0.0f)
 }
 
 data class LauncherSettings(
@@ -204,7 +229,7 @@ data class LauncherSettings(
     val wallpaperPreset: WallpaperPreset = WallpaperPreset.TERRACOTA_ART,
     val customWallpaperUri: String? = null,
     val glassStyle: GlassStyle = GlassStyle.LIQUID,
-    val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.FLOWER,
+    val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.GRID,
     val clockStyle: ClockStyle = ClockStyle.EDITORIAL,
     val iconShapeStyle: IconShapeStyle = IconShapeStyle.SQUIRCLE,
     val iconScale: Float = 1.0f,
@@ -216,10 +241,9 @@ data class LauncherSettings(
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val doubleTapAction: GestureAction = GestureAction.OPEN_STUDIO,
     val showSearchPillOnHome: Boolean = true,
-    // New 6 flagship features
-    val showSmartStack: Boolean = true,
+    val showSmartStack: Boolean = false,
     val oneHandedMode: Boolean = false,
-    val edgePanelEnabled: Boolean = true,
+    val edgePanelEnabled: Boolean = false,
     val edgePanelSide: EdgePanelSide = EdgePanelSide.RIGHT,
     val showAlphabetIndex: Boolean = true,
     val activeProfile: HomeProfile = HomeProfile.LIBRE,
@@ -243,5 +267,5 @@ data class QuickSystemAction(
     val title: String,
     val subtitle: String,
     val keywords: List<String>,
-    val icon: ImageVector
+    @DrawableRes val iconRes: Int
 )

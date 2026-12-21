@@ -22,6 +22,7 @@ import com.example.model.IconShapeStyle
 import com.example.model.LauncherFolder
 import com.example.model.LauncherSettings
 import com.example.model.PalettePreset
+import com.example.model.PlacedWidget
 import com.example.model.QuickNote
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
@@ -42,7 +43,8 @@ data class PersistedLauncherData(
     val lastLaunched: Map<String, Long> = emptyMap(),
     val quickNotes: List<QuickNote> = emptyList(),
     val folders: List<LauncherFolder> = emptyList(),
-    val foldersInitialized: Boolean = false
+    val foldersInitialized: Boolean = false,
+    val placedWidgets: List<PlacedWidget> = emptyList()
 )
 
 class LauncherPreferencesRepository(private val context: Context) {
@@ -84,6 +86,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val QUICK_NOTES_JSON = stringPreferencesKey("quick_notes_json")
         val FOLDERS_JSON = stringPreferencesKey("folders_json")
         val FOLDERS_INIT = booleanPreferencesKey("folders_init")
+        val PLACED_WIDGETS_JSON = stringPreferencesKey("placed_widgets_json")
     }
 
     private fun readSettings(prefs: Preferences): LauncherSettings = LauncherSettings(
@@ -92,7 +95,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         wallpaperPreset = enumOrDefault(prefs[Keys.WALLPAPER], WallpaperPreset.TERRACOTA_ART),
         customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
         glassStyle = enumOrDefault(prefs[Keys.GLASS_STYLE], GlassStyle.LIQUID),
-        homeLayoutMode = enumOrDefault(prefs[Keys.HOME_LAYOUT], HomeLayoutMode.FLOWER),
+        homeLayoutMode = enumOrDefault(prefs[Keys.HOME_LAYOUT], HomeLayoutMode.GRID),
         clockStyle = enumOrDefault(prefs[Keys.CLOCK_STYLE], ClockStyle.EDITORIAL),
         iconShapeStyle = enumOrDefault(prefs[Keys.ICON_SHAPE], IconShapeStyle.SQUIRCLE),
         iconScale = (prefs[Keys.ICON_SCALE] ?: 1.0f).coerceIn(0.85f, 1.2f),
@@ -104,9 +107,9 @@ class LauncherPreferencesRepository(private val context: Context) {
         swipeUpAction = enumOrDefault(prefs[Keys.SWIPE_UP], GestureAction.OPEN_DRAWER),
         doubleTapAction = enumOrDefault(prefs[Keys.DOUBLE_TAP], GestureAction.OPEN_STUDIO),
         showSearchPillOnHome = prefs[Keys.SHOW_SEARCH_PILL] ?: true,
-        showSmartStack = prefs[Keys.SHOW_SMART_STACK] ?: true,
+        showSmartStack = prefs[Keys.SHOW_SMART_STACK] ?: false,
         oneHandedMode = prefs[Keys.ONE_HANDED_MODE] ?: false,
-        edgePanelEnabled = prefs[Keys.EDGE_PANEL_ENABLED] ?: true,
+        edgePanelEnabled = prefs[Keys.EDGE_PANEL_ENABLED] ?: false,
         edgePanelSide = enumOrDefault(prefs[Keys.EDGE_PANEL_SIDE], EdgePanelSide.RIGHT),
         showAlphabetIndex = prefs[Keys.SHOW_ALPHABET_INDEX] ?: true,
         activeProfile = enumOrDefault(prefs[Keys.ACTIVE_PROFILE], HomeProfile.LIBRE),
@@ -125,7 +128,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             lastLaunched = decodeLongMap(prefs[Keys.LAST_LAUNCHED_JSON]),
             quickNotes = decodeNotes(prefs[Keys.QUICK_NOTES_JSON]),
             folders = decodeFolders(prefs[Keys.FOLDERS_JSON]),
-            foldersInitialized = prefs[Keys.FOLDERS_INIT] ?: false
+            foldersInitialized = prefs[Keys.FOLDERS_INIT] ?: false,
+            placedWidgets = decodePlacedWidgets(prefs[Keys.PLACED_WIDGETS_JSON])
         )
     }
 
@@ -343,5 +347,44 @@ class LauncherPreferencesRepository(private val context: Context) {
                 isExpandedLarge = obj.optBoolean("expanded", false)
             )
         }
+    }.getOrDefault(emptyList())
+
+    suspend fun savePlacedWidgets(widgets: List<PlacedWidget>) {
+        context.kromaDataStore.edit { prefs ->
+            prefs[Keys.PLACED_WIDGETS_JSON] = encodePlacedWidgets(widgets)
+        }
+    }
+
+    private fun encodePlacedWidgets(widgets: List<PlacedWidget>): String {
+        val arr = JSONArray()
+        widgets.forEachIndexed { idx, w ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", w.appWidgetId)
+                    put("pkg", w.providerPackage)
+                    put("cls", w.providerClass)
+                    put("col", w.colSpan)
+                    put("row", w.rowSpan)
+                    put("ord", idx)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodePlacedWidgets(raw: String?): List<PlacedWidget> = runCatching {
+        if (raw.isNullOrBlank()) return emptyList()
+        val arr = JSONArray(raw)
+        List(arr.length()) { idx ->
+            val obj = arr.getJSONObject(idx)
+            PlacedWidget(
+                appWidgetId = obj.getInt("id"),
+                providerPackage = obj.getString("pkg"),
+                providerClass = obj.getString("cls"),
+                colSpan = obj.optInt("col", 4).coerceIn(1, 4),
+                rowSpan = obj.optInt("row", 2).coerceIn(1, 3),
+                orderIndex = obj.optInt("ord", idx)
+            )
+        }.sortedBy { it.orderIndex }
     }.getOrDefault(emptyList())
 }

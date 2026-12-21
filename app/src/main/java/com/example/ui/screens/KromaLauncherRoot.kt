@@ -1,9 +1,12 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -15,40 +18,48 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.AppOptionsSheet
+import com.example.ui.components.HomeCustomizeSheet
 import com.example.ui.components.VaultLockOverlay
 import com.example.ui.components.WallpaperBackdrop
+import com.example.ui.components.WidgetPickerSheet
+import com.example.ui.theme.KromaSpacing
 import com.example.viewmodel.LauncherNavEvent
 import com.example.viewmodel.LauncherViewModel
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
- * Kroma 2026 Gesture-Native Root:
- * - Zero bottom navigation tabs.
- * - Swipe UP anywhere on Home: App Drawer tracks your finger live and rebounds with physical spring physics.
- * - Swipe DOWN anywhere on Home: Universal Search opens with spring physics.
- * - Swipe RIGHT on Home: Focus Sheet slides in with spring physics.
- * - Long-press empty Home wallpaper: Kroma Settings opens with haptic feedback.
- * - Zero full-screen wallpaper blur so 120/144 Hz frame pacing stays rock solid.
+ * Kroma Expressive Gesture-Native Root:
+ * - Zero bottom nav bar, zero top app bar on Home.
+ * - 1:1 finger-tracking App Drawer from pixel 1 with Animatable + VelocityTracker.
+ *   On release, velocity decides (short flick up opens; releasing partway with low/down velocity
+ *   returns with bouncy gelatinous spring inheriting initialVelocity from MaterialTheme.motionScheme).
+ * - Swipe DOWN -> ExpandedFullScreenContainedSearchBar.
+ * - Swipe RIGHT -> Focus Sheet (3 clean tonal blocks).
+ * - Long-press empty Home -> ModalBottomSheet (Widgets, Fondo, Ajustes) with real AppWidgetHost bind/configure flow.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KromaLauncherRoot(
     viewModel: LauncherViewModel,
@@ -59,27 +70,96 @@ fun KromaLauncherRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val motionScheme = MaterialTheme.motionScheme
 
-    // Finger-tracking Drawer progress: 0f = closed (Home), 1f = fully open
+    // 1:1 Finger-tracking Drawer progress: 0f = closed (Home), 1f = fully open
     val drawerProgress = remember { Animatable(0f) }
 
-    val drawerSpring = remember {
-        spring<Float>(
-            dampingRatio = 0.72f,
-            stiffness = 380f
-        )
-    }
-    val sheetIntSpring = remember {
-        spring<IntOffset>(
-            dampingRatio = 0.78f,
-            stiffness = 400f
-        )
+    // Pending widget bind / configure state
+    var pendingWidgetId by remember { mutableIntStateOf(AppWidgetManager.INVALID_APPWIDGET_ID) }
+    var pendingWidgetInfo by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
+
+    val widgetConfigureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        val info = pendingWidgetInfo
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetInfo = null
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && info != null) {
+            viewModel.addPlacedWidget(id, info)
+        } else {
+            viewModel.widgetManager.deleteWidgetId(id)
+        }
     }
 
-    fun animateDrawerTo(target: Float) {
+    fun finalizeOrConfigureWidget(appWidgetId: Int, providerInfo: AppWidgetProviderInfo) {
+        val configureIntent = if (viewModel.widgetManager.requiresConfiguration(providerInfo)) {
+            viewModel.widgetManager.buildConfigureIntent(appWidgetId, providerInfo)
+        } else {
+            null
+        }
+        if (configureIntent != null) {
+            pendingWidgetId = appWidgetId
+            pendingWidgetInfo = providerInfo
+            runCatching {
+                widgetConfigureLauncher.launch(configureIntent)
+            }.onFailure {
+                // Fallback if target configure activity isn't exported
+                pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                pendingWidgetInfo = null
+                viewModel.addPlacedWidget(appWidgetId, providerInfo)
+            }
+        } else {
+            viewModel.addPlacedWidget(appWidgetId, providerInfo)
+        }
+    }
+
+    val widgetBindLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        val info = pendingWidgetInfo
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && info != null) {
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingWidgetInfo = null
+            finalizeOrConfigureWidget(id, info)
+        } else {
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingWidgetInfo = null
+            viewModel.widgetManager.deleteWidgetId(id)
+        }
+    }
+
+    fun startAddWidgetFlow(providerInfo: AppWidgetProviderInfo) {
+        val provider = providerInfo.provider ?: return
+        val appWidgetId = viewModel.widgetManager.allocateWidgetId()
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val allowed = viewModel.widgetManager.tryBindWidget(appWidgetId, provider)
+        if (allowed) {
+            finalizeOrConfigureWidget(appWidgetId, providerInfo)
+        } else {
+            pendingWidgetId = appWidgetId
+            pendingWidgetInfo = providerInfo
+            val bindIntent = viewModel.widgetManager.buildBindIntent(appWidgetId, provider)
+            runCatching {
+                widgetBindLauncher.launch(bindIntent)
+            }.onFailure {
+                pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                pendingWidgetInfo = null
+                viewModel.widgetManager.deleteWidgetId(appWidgetId)
+            }
+        }
+    }
+
+    fun settleDrawerTo(target: Float, initialVelocity: Float = 0f) {
         scope.launch {
+            drawerProgress.animateTo(
+                targetValue = target,
+                animationSpec = motionScheme.defaultSpatialSpec(),
+                initialVelocity = initialVelocity
+            )
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            drawerProgress.animateTo(target, animationSpec = drawerSpring)
             if (target == 0f && state.drawerQuery.isNotEmpty()) {
                 viewModel.updateDrawerQuery("")
             }
@@ -92,8 +172,8 @@ fun KromaLauncherRoot(
                 is LauncherNavEvent.NavigateToPage -> {
                     when (event.pageIndex) {
                         0 -> viewModel.openFocusSheet()
-                        2 -> animateDrawerTo(1f)
-                        else -> animateDrawerTo(0f)
+                        2 -> settleDrawerTo(1f)
+                        else -> settleDrawerTo(0f)
                     }
                 }
             }
@@ -111,20 +191,23 @@ fun KromaLauncherRoot(
     val anyOverlayOpen = state.isSearchOpen ||
         state.isStudioOpen ||
         state.isFocusSheetOpen ||
+        state.isHomeMenuOpen ||
+        state.isWidgetPickerOpen ||
         state.isVaultPromptOpen ||
         state.isVaultSetupOpen
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val drawerTravelPx = (screenHeightPx * 0.72f).coerceAtLeast(1f)
 
         // Full-bleed crisp wallpaper with subtle physical depth scale as Drawer rises
         WallpaperBackdrop(
             wallpaperPreset = state.settings.wallpaperPreset,
             customWallpaperUri = state.settings.customWallpaperUri,
-            scaleProvider = { 1.02f + (drawerProgress.value * 0.04f) }
+            scaleProvider = { 1.0f + (drawerProgress.value * 0.04f) }
         )
 
-        // Home Layer with finger-tracking swipe-up (Drawer), swipe-down (Search), swipe-right (Focus)
+        // Home Layer with 1:1 finger-tracking vertical drag + VelocityTracker
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -135,29 +218,40 @@ fun KromaLauncherRoot(
                     scaleY = s
                     alpha = (1f - p * 1.15f).coerceIn(0f, 1f)
                 }
-                .pointerInput(anyOverlayOpen, screenHeightPx) {
+                .pointerInput(anyOverlayOpen, drawerTravelPx) {
                     if (anyOverlayOpen) return@pointerInput
                     var dragSumY = 0f
                     var draggingDrawer = false
+                    val velocityTracker = VelocityTracker()
+
                     detectVerticalDragGestures(
                         onDragStart = {
                             dragSumY = 0f
-                            draggingDrawer = drawerProgress.value > 0.02f
+                            draggingDrawer = drawerProgress.value > 0.01f
+                            velocityTracker.resetTracking()
                         },
-                        onVerticalDrag = { _, dragAmount ->
+                        onVerticalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             dragSumY += dragAmount
-                            if (dragSumY < -12f || draggingDrawer) {
+                            if (dragSumY < 0f || draggingDrawer) {
                                 draggingDrawer = true
-                                val next = (drawerProgress.value - (dragAmount / (screenHeightPx * 0.65f)))
+                                val next = (drawerProgress.value - (dragAmount / drawerTravelPx))
                                     .coerceIn(0f, 1f)
                                 scope.launch { drawerProgress.snapTo(next) }
                             }
                         },
                         onDragEnd = {
+                            val velY = velocityTracker.calculateVelocity().y // negative = upward flick
                             if (draggingDrawer) {
-                                val openTarget = if (drawerProgress.value > 0.24f) 1f else 0f
-                                animateDrawerTo(openTarget)
-                            } else if (dragSumY > 96f) {
+                                val normalizedVelocity = (-velY / drawerTravelPx).coerceIn(-6f, 6f)
+                                val target = when {
+                                    velY < -520f -> 1f // short upward flick opens immediately
+                                    velY > 520f -> 0f  // downward flick closes
+                                    drawerProgress.value >= 0.36f -> 1f
+                                    else -> 0f
+                                }
+                                settleDrawerTo(target = target, initialVelocity = normalizedVelocity)
+                            } else if (dragSumY > 84f || velY > 650f) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.openSearch()
                             }
@@ -166,7 +260,7 @@ fun KromaLauncherRoot(
                         },
                         onDragCancel = {
                             if (draggingDrawer) {
-                                animateDrawerTo(if (drawerProgress.value > 0.5f) 1f else 0f)
+                                settleDrawerTo(if (drawerProgress.value > 0.5f) 1f else 0f)
                             }
                             draggingDrawer = false
                             dragSumY = 0f
@@ -180,7 +274,7 @@ fun KromaLauncherRoot(
                         onDragStart = { dragSumX = 0f },
                         onHorizontalDrag = { _, delta -> dragSumX += delta },
                         onDragEnd = {
-                            if (dragSumX > 110f && drawerProgress.value < 0.05f) {
+                            if (dragSumX > 100f && drawerProgress.value < 0.05f) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.openFocusSheet()
                             }
@@ -191,25 +285,34 @@ fun KromaLauncherRoot(
                 }
         ) {
             HomeScreen(
+                isLoading = state.isLoading,
                 settings = state.settings,
                 dockApps = state.dockApps,
                 homeApps = state.homeApps,
+                placedWidgets = state.placedWidgets,
+                editingWidgetId = state.editingWidgetId,
+                widgetManager = viewModel.widgetManager,
                 doubleTapShortcuts = state.doubleTapShortcuts,
                 devicePulse = state.devicePulse,
                 focusRunning = state.focusRunning,
                 focusRemainingSeconds = state.focusRemainingSeconds,
+                drawerProgressProvider = { drawerProgress.value },
                 onToggleFocusTimer = viewModel::toggleFocusTimer,
                 onToggleTorch = viewModel::toggleTorch,
                 onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
                 onLaunchPackage = viewModel::launchPackageByName,
                 onLongPressApp = viewModel::openAppOptions,
-                onOpenStudio = viewModel::openStudio,
-                onOpenFocusSheet = viewModel::openFocusSheet
+                onOpenHomeMenu = viewModel::openHomeMenu,
+                onOpenFocusSheet = viewModel::openFocusSheet,
+                onSetEditingWidget = viewModel::setEditingWidget,
+                onMoveWidget = viewModel::movePlacedWidget,
+                onResizeWidget = viewModel::resizePlacedWidget,
+                onRemoveWidget = viewModel::removePlacedWidget
             )
         }
 
-        // Finger-tracking App Drawer Layer (rendered whenever progress > 0.005f)
-        if (drawerProgress.value > 0.005f) {
+        // Finger-tracking App Drawer Layer (rendered whenever progress > 0.002f)
+        if (drawerProgress.value > 0.002f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -220,30 +323,40 @@ fun KromaLauncherRoot(
                     }
             ) {
                 AppDrawerScreen(
+                    isLoading = state.isLoading,
                     settings = state.settings,
                     drawerApps = state.drawerApps,
+                    availableCategories = state.availableCategories,
+                    selectedCategory = state.selectedCategory,
                     query = state.drawerQuery,
                     doubleTapShortcuts = state.doubleTapShortcuts,
+                    onSelectCategory = viewModel::selectCategory,
                     onQueryChange = viewModel::updateDrawerQuery,
                     onLaunchApp = { app, view, rect ->
                         viewModel.launchApp(app, view, rect)
-                        animateDrawerTo(0f)
+                        settleDrawerTo(0f)
                     },
                     onLaunchPackage = { pkg ->
                         viewModel.launchPackageByName(pkg)
-                        animateDrawerTo(0f)
+                        settleDrawerTo(0f)
                     },
                     onLongPressApp = viewModel::openAppOptions,
-                    onClose = { animateDrawerTo(0f) }
+                    onClose = { settleDrawerTo(0f) }
                 )
             }
         }
 
-        // Focus Sheet (slides in from left via swipe-right gesture or live capsule — never a bottom tab)
+        // Focus Sheet (slides in from left using slowSpatialSpec for full-screen motion)
         AnimatedVisibility(
             visible = state.isFocusSheetOpen,
-            enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = sheetIntSpring),
-            exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = sheetIntSpring)
+            enter = slideInHorizontally(
+                initialOffsetX = { -it },
+                animationSpec = motionScheme.slowSpatialSpec()
+            ),
+            exit = slideOutHorizontally(
+                targetOffsetX = { -it },
+                animationSpec = motionScheme.defaultSpatialSpec()
+            )
         ) {
             FocusHubScreen(
                 devicePulse = state.devicePulse,
@@ -261,11 +374,17 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Universal Search (slides in from top via swipe-down gesture with physical spring)
+        // Universal Search (ExpandedFullScreenContainedSearchBar with motionScheme slowSpatialSpec)
         AnimatedVisibility(
             visible = state.isSearchOpen,
-            enter = slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = sheetIntSpring),
-            exit = slideOutVertically(targetOffsetY = { -it / 3 }, animationSpec = sheetIntSpring)
+            enter = slideInVertically(
+                initialOffsetY = { -it / 4 },
+                animationSpec = motionScheme.defaultSpatialSpec()
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { -it / 4 },
+                animationSpec = motionScheme.fastSpatialSpec()
+            )
         ) {
             UniversalSearchOverlay(
                 query = state.searchQuery,
@@ -284,14 +403,21 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Streamlined Kroma Settings (opened via long-press on empty Home canvas)
+        // Kroma Expressive Settings (with MediumFlexibleTopAppBar, Carousels, SegmentedListItem, adaptive Rail)
         AnimatedVisibility(
             visible = state.isStudioOpen,
-            enter = slideInVertically(initialOffsetY = { it / 2 }, animationSpec = sheetIntSpring),
-            exit = slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = sheetIntSpring)
+            enter = slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = motionScheme.slowSpatialSpec()
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 2 },
+                animationSpec = motionScheme.defaultSpatialSpec()
+            )
         ) {
             KromaStudioOverlay(
                 settings = state.settings,
+                initialTab = state.studioInitialTab,
                 onClose = viewModel::closeStudio,
                 onSetDefaultLauncher = viewModel::openDefaultHomeSettings,
                 onSelectThemeMode = viewModel::setThemeMode,
@@ -309,11 +435,39 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Vault PIN / Biometrics Overlay (when configured from Settings -> Avanzados)
+        // Long-press empty Home wallpaper ModalBottomSheet (Widgets, Fondo, Ajustes)
+        if (state.isHomeMenuOpen) {
+            HomeCustomizeSheet(
+                onOpenWidgets = viewModel::openWidgetPicker,
+                onOpenWallpaper = { viewModel.openStudio(initialTab = 0) },
+                onOpenSettings = { viewModel.openStudio(initialTab = 1) },
+                onDismiss = viewModel::closeHomeMenu
+            )
+        }
+
+        // Real Android AppWidget Picker Sheet grouped by host app
+        if (state.isWidgetPickerOpen) {
+            WidgetPickerSheet(
+                isLoading = state.isLoadingWidgets,
+                groups = state.widgetProviderGroups,
+                onSelectWidget = { item ->
+                    startAddWidgetFlow(item.providerInfo)
+                },
+                onDismiss = viewModel::closeWidgetPicker
+            )
+        }
+
+        // Vault PIN / Biometrics Overlay
         AnimatedVisibility(
             visible = state.isVaultPromptOpen || state.isVaultSetupOpen,
-            enter = slideInVertically(initialOffsetY = { it / 3 }, animationSpec = sheetIntSpring),
-            exit = slideOutVertically(targetOffsetY = { it / 3 }, animationSpec = sheetIntSpring)
+            enter = slideInVertically(
+                initialOffsetY = { it / 3 },
+                animationSpec = motionScheme.defaultSpatialSpec()
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 3 },
+                animationSpec = motionScheme.fastSpatialSpec()
+            )
         ) {
             VaultLockOverlay(
                 isSetupMode = state.isVaultSetupOpen,
@@ -351,7 +505,7 @@ fun KromaLauncherRoot(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp, start = 16.dp, end = 16.dp)
+                .padding(bottom = KromaSpacing.lg, start = KromaSpacing.md, end = KromaSpacing.md)
         )
     }
 }

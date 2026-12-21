@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +15,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.LauncherPreferencesRepository
+import com.example.model.PlacedWidget
+import com.example.widget.KromaAppWidgetManager
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,10 +49,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `minimalist 2026 home has editorial clock, no tabs, no idle capsule, and full gesture navigation`() {
+    fun `expressive home, drawer flick, search bar, widget menu, settings and live capsule flow`() {
         composeRule.waitForIdle()
 
-        // Home renders pure editorial clock without bottom nav tabs or resting capsule
+        // Home renders pure Google Sans Flex clock without bottom nav tabs or resting capsule
         composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("home_editorial_clock").assertIsDisplayed()
         composeRule.onNodeWithTag("kroma_live_capsule").assertDoesNotExist()
@@ -65,7 +71,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("drawer_close_handle").performClick()
         composeRule.waitForIdle()
 
-        // Swipe DOWN opens Universal Search with instant math calculation
+        // Swipe DOWN opens ExpandedFullScreenContainedSearchBar with instant math calculation
         composeRule.onNodeWithTag("home_screen").performTouchInput { swipeDown() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("universal_search_overlay").assertIsDisplayed()
@@ -75,22 +81,40 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("search_back_button").performClick()
         composeRule.waitForIdle()
 
-        // Long-press empty Home wallpaper opens streamlined Kroma Settings
+        // Long-press empty Home opens ModalBottomSheet (Widgets, Fondo, Ajustes)
         composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_customize_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_menu_widgets").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_menu_wallpaper").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_menu_settings").assertIsDisplayed()
+
+        // Open real Widget Picker and close cleanly
+        composeRule.onNodeWithTag("home_menu_widgets").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_picker_close").performClick()
+        composeRule.waitForIdle()
+
+        // Re-open customize sheet -> Ajustes -> Focus Sheet -> start timer -> live capsule on Home
+        composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_menu_settings").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("kroma_studio_overlay").assertIsDisplayed()
 
-        // Open Focus Sheet from Advanced section, start Focus timer -> Live Capsule appears on Home
         composeRule.onNodeWithTag("studio_list")
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("studio_advanced_toggle"))
+            .performScrollToNode(hasTestTag("studio_advanced_toggle"))
         composeRule.onNodeWithTag("studio_advanced_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("studio_list")
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("studio_open_focus_button"))
+            .performScrollToNode(hasTestTag("studio_open_focus_button"))
         composeRule.onNodeWithTag("studio_open_focus_button").performClick()
         composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("focus_hub_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("focus_timer_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("focus_preset_45").performClick()
         composeRule.onNodeWithTag("focus_play_pause_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("focus_close_button").performClick()
@@ -98,5 +122,35 @@ class ExampleRobolectricTest {
 
         // Now that Focus timer is running, the live Kroma Capsule morphs into view on Home
         composeRule.onNodeWithTag("kroma_live_capsule").assertIsDisplayed()
+    }
+
+    @Test
+    fun `placed widgets persist across repository reads and orphan pruning never crashes`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = LauncherPreferencesRepository(context)
+        val manager = KromaAppWidgetManager(context)
+
+        val sample = PlacedWidget(
+            appWidgetId = 9901,
+            providerPackage = "com.deleted.app",
+            providerClass = "com.deleted.app.MissingWidgetProvider",
+            colSpan = 4,
+            rowSpan = 2,
+            orderIndex = 0
+        )
+
+        repo.savePlacedWidgets(listOf(sample))
+        val loaded = repo.launcherDataFlow.first().placedWidgets
+        assertEquals(1, loaded.size)
+        assertEquals(9901, loaded.first().appWidgetId)
+        assertEquals(4, loaded.first().colSpan)
+        assertEquals(2, loaded.first().rowSpan)
+
+        // When a provider app is uninstalled, pruneOrphanedWidgets removes it safely without throwing
+        val surviving = manager.pruneOrphanedWidgets(loaded)
+        assertTrue("Orphaned widget from uninstalled app must be pruned cleanly", surviving.isEmpty())
+
+        // Clean up DataStore state
+        repo.savePlacedWidgets(emptyList())
     }
 }

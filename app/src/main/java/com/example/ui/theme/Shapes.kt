@@ -1,94 +1,107 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
+import android.graphics.Matrix
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.toPath
 import com.example.model.IconShapeStyle
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
-
-val KromaShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(32.dp),
-    extraLarge = RoundedCornerShape(40.dp)
-)
 
 /**
- * Lightweight smooth cubic-bezier organic Material 3 Expressive shapes.
- * Uses only 2 * lobes curve segments instead of 160-vertex polylines for fast HWUI rendering.
+ * Official Material 3 Expressive corner scale + optical nesting tokens + 8dp spacing grid.
+ * Note: Shapes.full does not exist in Compose Material3 1.5.0, so full pills use KromaPillShape
+ * (RoundedCornerShape(50)).
  */
-fun expressiveScallopShape(lobes: Int = 8, depth: Float = 0.085f): Shape = GenericShape { size, _ ->
-    val cx = size.width / 2f
-    val cy = size.height / 2f
-    val maxR = min(cx, cy)
-    val outerR = maxR
-    val innerR = maxR * (1f - depth * 1.85f)
-    val step = (2.0 * PI / lobes).toFloat()
-    val half = step / 2f
+val KromaShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
 
-    val startX = cx + innerR * cos(-half)
-    val startY = cy + innerR * sin(-half)
-    moveTo(startX, startY)
+val KromaPillShape: Shape = RoundedCornerShape(50)
 
-    for (i in 0 until lobes) {
-        val midAngle = i * step
-        val nextValley = midAngle + half
-        val ctrlR = outerR * 1.08f
-        val c1Angle = midAngle - half * 0.42f
-        val c2Angle = midAngle + half * 0.42f
+/**
+ * Optical corner nesting: innerRadius = (outerRadius - padding).coerceAtLeast(4.dp).
+ */
+fun nestedCornerShape(outerRadius: Dp, padding: Dp): RoundedCornerShape =
+    RoundedCornerShape((outerRadius - padding).coerceAtLeast(4.dp))
 
-        cubicTo(
-            cx + ctrlR * cos(c1Angle),
-            cy + ctrlR * sin(c1Angle),
-            cx + ctrlR * cos(c2Angle),
-            cy + ctrlR * sin(c2Angle),
-            cx + innerR * cos(nextValley),
-            cy + innerR * sin(nextValley)
-        )
-    }
-    close()
+val KromaNestedCardShape: Shape = nestedCornerShape(outerRadius = 28.dp, padding = 8.dp) // 20.dp
+val KromaInnerTileShape: Shape = nestedCornerShape(outerRadius = 20.dp, padding = 8.dp)  // 12.dp
+val KromaTopSheetShape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/**
+ * 8dp Material 3 spacing grid tokens.
+ */
+object KromaSpacing {
+    val xs: Dp = 4.dp
+    val sm: Dp = 8.dp
+    val md: Dp = 16.dp
+    val lg: Dp = 24.dp
+    val xl: Dp = 32.dp
+    val touchTargetMin: Dp = 48.dp
 }
 
-val ExpressiveCloverShape: Shape = expressiveScallopShape(lobes = 4, depth = 0.11f)
+/**
+ * Converts a MaterialShapes RoundedPolygon into a Compose Shape for punctual expressive moments
+ * (loading, timer completion badge, avatar container).
+ */
+class RoundedPolygonShape(private val polygon: RoundedPolygon) : Shape {
+    private val matrix = Matrix()
 
-val ExpressiveCookieShape: Shape = expressiveScallopShape(lobes = 8, depth = 0.075f)
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val path = polygon.toPath()
+        val bounds = polygon.calculateBounds()
+        val bw = (bounds[2] - bounds[0]).coerceAtLeast(0.001f)
+        val bh = (bounds[3] - bounds[1]).coerceAtLeast(0.001f)
+        matrix.reset()
+        matrix.postTranslate(-bounds[0], -bounds[1])
+        matrix.postScale(size.width / bw, size.height / bh)
+        path.transform(matrix)
+        return Outline.Generic(path.asComposePath())
+    }
+}
 
-// Hardware-accelerated convex squircle approximation
-val ExpressiveSquircleShape: Shape = RoundedCornerShape(28)
-
-val ExpressivePebbleShape: Shape = RoundedCornerShape(
-    topStartPercent = 48,
-    topEndPercent = 34,
-    bottomEndPercent = 48,
-    bottomStartPercent = 36
-)
-
-val ExpressiveTeardropShape: Shape = RoundedCornerShape(
-    topStartPercent = 50,
-    topEndPercent = 50,
-    bottomEndPercent = 18,
-    bottomStartPercent = 50
-)
-
-val ExpressiveArchShape: Shape = RoundedCornerShape(
-    topStartPercent = 50,
-    topEndPercent = 50,
-    bottomStartPercent = 18,
-    bottomEndPercent = 18
-)
-
+/**
+ * Uniform icon shape applied consistently across all app icons (not a random shape per icon).
+ */
 fun IconShapeStyle.toComposeShape(): Shape = when (this) {
-    IconShapeStyle.CIRCLE -> CircleShape
-    IconShapeStyle.SQUIRCLE -> ExpressiveSquircleShape
-    IconShapeStyle.SCALLOP -> ExpressiveCookieShape
-    IconShapeStyle.CLOVER -> ExpressiveCloverShape
-    IconShapeStyle.PEBBLE -> ExpressivePebbleShape
-    IconShapeStyle.TEARDROP -> ExpressiveTeardropShape
+    IconShapeStyle.SQUIRCLE -> RoundedCornerShape(26)
+    IconShapeStyle.CIRCLE -> RoundedCornerShape(50)
+    IconShapeStyle.SCALLOP -> RoundedCornerShape(22)
+    IconShapeStyle.CLOVER -> RoundedCornerShape(30)
+    IconShapeStyle.PEBBLE -> RoundedCornerShape(
+        topStartPercent = 44,
+        topEndPercent = 30,
+        bottomEndPercent = 44,
+        bottomStartPercent = 30
+    )
+    IconShapeStyle.TEARDROP -> RoundedCornerShape(
+        topStartPercent = 50,
+        topEndPercent = 50,
+        bottomEndPercent = 18,
+        bottomStartPercent = 50
+    )
+}
+
+/**
+ * Subtle corner morph when pressing an app icon (fastSpatialSpec tactile feedback).
+ */
+fun IconShapeStyle.toPressedShape(): Shape = when (this) {
+    IconShapeStyle.CIRCLE -> RoundedCornerShape(38)
+    else -> RoundedCornerShape(36)
 }

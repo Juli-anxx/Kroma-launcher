@@ -4,8 +4,7 @@ import android.graphics.Rect
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
@@ -29,20 +28,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -59,37 +58,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.AppCategory
 import com.example.model.AppInfo
 import com.example.model.LauncherSettings
 import com.example.ui.components.ExpressiveAppIcon
+import com.example.ui.theme.KromaPillShape
+import com.example.ui.theme.KromaSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 
 /**
- * Kroma 2026 App Drawer:
- * - Clean tonal Material 3 Expressive canvas (no glass box wrapping the grid, no heavy full-screen blur).
- * - Fixed pill search bar at the top filtering installed apps instantly.
- * - 4 or 5 columns with compact icons.
- * - Discreet A–Z index rail only (no competing category sidebar).
+ * Kroma Expressive App Drawer:
+ * - Clean tonal M3 Expressive canvas (no glass box wrapping the grid).
+ * - Fixed top pill search bar.
+ * - Expressive FilterChip category strip (state conveyed by shape + check icon + emphasized label).
+ * - Live magnifying A–Z index rail: letter under finger scales 1.6x, neighbors 1.3x and 1.1x via
+ *   MaterialTheme.motionScheme.fastSpatialSpec(), floating tonal bubble, haptic tick per letter,
+ *   and animated scroll to section.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppDrawerScreen(
+    isLoading: Boolean,
     settings: LauncherSettings,
     drawerApps: List<AppInfo>,
+    availableCategories: List<AppCategory>,
+    selectedCategory: AppCategory,
     query: String,
     doubleTapShortcuts: Map<String, String>,
+    onSelectCategory: (AppCategory) -> Unit,
     onQueryChange: (String) -> Unit,
     onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
     onLaunchPackage: (String) -> Unit,
@@ -100,6 +111,7 @@ fun AppDrawerScreen(
     BackHandler(onBack = onClose)
 
     val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
     val haptic = LocalHapticFeedback.current
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -116,13 +128,16 @@ fun AppDrawerScreen(
     val letters = remember(letterIndexMap) { letterIndexMap.keys.toList() }
     val showIndex = query.isBlank() && letters.size >= 3
 
-    var activeLetter by remember { mutableStateOf<Char?>(null) }
+    var activeLetterIndex by remember { mutableStateOf<Int?>(null) }
+    var isScrubbingIndex by remember { mutableStateOf(false) }
     var railHeightPx by remember { mutableIntStateOf(1) }
 
-    LaunchedEffect(activeLetter) {
-        if (activeLetter != null) {
-            delay(750L)
-            activeLetter = null
+    val activeLetter = activeLetterIndex?.let { letters.getOrNull(it) }
+
+    LaunchedEffect(activeLetterIndex, isScrubbingIndex) {
+        if (activeLetterIndex != null && !isScrubbingIndex) {
+            delay(650L)
+            activeLetterIndex = null
         }
     }
 
@@ -140,14 +155,14 @@ fun AppDrawerScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 640.dp)
+                .widthIn(max = 680.dp)
         ) {
-            // Subtle pull-down drag handle to dismiss the drawer smoothly
+            // Pull-down dismiss handle (48dp accessible touch target)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(KromaSpacing.touchTargetMin)
                     .pointerInput(Unit) {
                         var sum = 0f
                         detectVerticalDragGestures(
@@ -165,8 +180,8 @@ fun AppDrawerScreen(
                     modifier = Modifier
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(CircleShape)
-                        .background(scheme.onSurfaceVariant.copy(alpha = 0.28f))
+                        .clip(KromaPillShape)
+                        .background(scheme.onSurfaceVariant.copy(alpha = 0.32f))
                 )
             }
 
@@ -175,14 +190,14 @@ fun AppDrawerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-                    .clip(CircleShape)
+                    .padding(horizontal = KromaSpacing.md)
+                    .clip(KromaPillShape)
                     .background(scheme.surfaceContainerHigh)
-                    .padding(start = 16.dp, end = 6.dp)
+                    .padding(start = KromaSpacing.md, end = KromaSpacing.xs)
                     .testTag("drawer_search_pill")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Search,
+                    painter = painterResource(R.drawable.ic_sym_search),
                     contentDescription = null,
                     tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
@@ -226,7 +241,7 @@ fun AppDrawerScreen(
                         modifier = Modifier.testTag("drawer_search_clear")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            painter = painterResource(R.drawable.ic_sym_close),
                             contentDescription = stringResource(R.string.cd_clear_search),
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -235,147 +250,268 @@ fun AppDrawerScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            // Expressive FilterChip category strip (only when multiple categories exist)
+            if (availableCategories.size > 1 && query.isBlank()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
+                    contentPadding = PaddingValues(
+                        horizontal = KromaSpacing.md,
+                        vertical = KromaSpacing.sm
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_category_chips")
+                ) {
+                    items(availableCategories, key = { it.name }) { category ->
+                        val selected = selectedCategory == category
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectCategory(category)
+                                scope.launch { gridState.animateScrollToItem(0) }
+                            },
+                            label = {
+                                Text(
+                                    text = category.shortName,
+                                    style = if (selected) {
+                                        MaterialTheme.typography.labelLargeEmphasized
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(
+                                        if (selected) R.drawable.ic_sym_check else category.iconRes
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            shape = if (selected) KromaPillShape else MaterialTheme.shapes.medium,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = scheme.primaryContainer,
+                                selectedLabelColor = scheme.onPrimaryContainer,
+                                selectedLeadingIconColor = scheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("drawer_cat_${category.name.lowercase()}")
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(KromaSpacing.sm))
+            }
 
-            // 4 or 5 column direct app grid (no glass card container) + discreet A–Z index
+            // 4 or 5 column direct app grid + live magnifying A–Z index rail
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val columns = if (maxWidth >= 460.dp) 5 else 4
+                val columns = if (maxWidth >= 480.dp) 5 else 4
                 val iconDp = (46f * settings.iconScale).dp
 
-                if (drawerApps.isEmpty()) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Apps,
-                            contentDescription = null,
-                            tint = scheme.primary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = if (query.isNotBlank()) "Sin coincidencias para \"$query\"" else "Sin aplicaciones",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(columns),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = if (showIndex) 32.dp else 16.dp,
-                            top = 8.dp,
-                            bottom = 24.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(drawerApps, key = { it.componentKey }) { app ->
-                            val secondaryPkg = doubleTapShortcuts[app.packageName]
-                            ExpressiveAppIcon(
-                                app = app,
-                                iconShapeStyle = settings.iconShapeStyle,
-                                iconSize = iconDp,
-                                showLabel = true,
-                                overWallpaper = false,
-                                themedIcons = settings.themedIcons,
-                                onClick = { onLaunchApp(app, null, null) },
-                                onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
-                                onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
-                                onLongClick = { onLongPressApp(app) }
+                when {
+                    isLoading && drawerApps.isEmpty() -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            LoadingIndicator(
+                                color = scheme.primary,
+                                modifier = Modifier.testTag("drawer_loading_indicator")
                             )
                         }
                     }
 
-                    if (showIndex) {
-                        // Discreet, slim alphabetical index rail on the right edge
+                    drawerApps.isEmpty() -> {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceEvenly,
+                            verticalArrangement = Arrangement.Center,
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 4.dp, top = 16.dp, bottom = 24.dp)
-                                .width(22.dp)
-                                .fillMaxHeight()
-                                .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
-                                .pointerInput(letters) {
-                                    detectVerticalDragGestures { change, _ ->
-                                        change.consume()
-                                        val frac = (change.position.y / railHeightPx.toFloat()).coerceIn(0f, 0.999f)
-                                        val idx = (frac * letters.size).toInt().coerceIn(0, letters.lastIndex)
-                                        val letter = letters[idx]
-                                        if (activeLetter != letter) {
-                                            activeLetter = letter
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val targetAppIdx = letterIndexMap[letter] ?: 0
-                                            scope.launch { gridState.scrollToItem(targetAppIdx) }
-                                        }
-                                    }
-                                }
-                                .testTag("drawer_alphabet_index")
+                                .fillMaxSize()
+                                .padding(KromaSpacing.xl)
                         ) {
-                            letters.forEach { letter ->
-                                val isCurrent = activeLetter == letter
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            activeLetter = letter
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val targetAppIdx = letterIndexMap[letter] ?: 0
-                                            scope.launch { gridState.animateScrollToItem(targetAppIdx) }
-                                        }
-                                ) {
-                                    Text(
-                                        text = letter.toString(),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        color = if (isCurrent) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.56f)
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sym_apps),
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(modifier = Modifier.height(KromaSpacing.sm))
+                            Text(
+                                text = if (query.isNotBlank()) "Sin coincidencias para \"$query\"" else "Sin aplicaciones",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = GridCells.Fixed(columns),
+                            contentPadding = PaddingValues(
+                                start = KromaSpacing.md,
+                                end = if (showIndex) 40.dp else KromaSpacing.md,
+                                top = KromaSpacing.sm,
+                                bottom = KromaSpacing.lg
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(KromaSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(KromaSpacing.xs),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(drawerApps, key = { it.componentKey }) { app ->
+                                val secondaryPkg = doubleTapShortcuts[app.packageName]
+                                ExpressiveAppIcon(
+                                    app = app,
+                                    iconShapeStyle = settings.iconShapeStyle,
+                                    iconSize = iconDp,
+                                    showLabel = true,
+                                    overWallpaper = false,
+                                    themedIcons = settings.themedIcons,
+                                    onClick = { onLaunchApp(app, null, null) },
+                                    onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
+                                    onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
+                                    onLongClick = { onLongPressApp(app) }
+                                )
+                            }
+                        }
+
+                        if (showIndex) {
+                            // Live magnifying A–Z index rail (1.6x active, 1.3x / 1.1x neighbors via fastSpatialSpec)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = KromaSpacing.xs, top = KromaSpacing.md, bottom = KromaSpacing.lg)
+                                    .width(34.dp)
+                                    .fillMaxHeight()
+                                    .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
+                                    .pointerInput(letters) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = { offset ->
+                                                isScrubbingIndex = true
+                                                val frac = (offset.y / railHeightPx.toFloat()).coerceIn(0f, 0.999f)
+                                                val idx = (frac * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                                                if (activeLetterIndex != idx) {
+                                                    activeLetterIndex = idx
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val targetAppIdx = letterIndexMap[letters[idx]] ?: 0
+                                                    scope.launch { gridState.animateScrollToItem(targetAppIdx) }
+                                                }
+                                            },
+                                            onVerticalDrag = { change, _ ->
+                                                change.consume()
+                                                val frac = (change.position.y / railHeightPx.toFloat()).coerceIn(0f, 0.999f)
+                                                val idx = (frac * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                                                if (activeLetterIndex != idx) {
+                                                    activeLetterIndex = idx
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val targetAppIdx = letterIndexMap[letters[idx]] ?: 0
+                                                    scope.launch { gridState.animateScrollToItem(targetAppIdx) }
+                                                }
+                                            },
+                                            onDragEnd = { isScrubbingIndex = false },
+                                            onDragCancel = { isScrubbingIndex = false }
+                                        )
+                                    }
+                                    .testTag("drawer_alphabet_index")
+                            ) {
+                                letters.forEachIndexed { idx, letter ->
+                                    val dist = activeLetterIndex?.let { abs(it - idx) } ?: 99
+                                    val targetScale = when (dist) {
+                                        0 -> 1.6f
+                                        1 -> 1.3f
+                                        2 -> 1.1f
+                                        else -> 1.0f
+                                    }
+                                    val targetShiftX = when (dist) {
+                                        0 -> -14f
+                                        1 -> -7f
+                                        2 -> -3f
+                                        else -> 0f
+                                    }
+                                    val animatedScale by animateFloatAsState(
+                                        targetValue = targetScale,
+                                        animationSpec = motion.fastSpatialSpec(),
+                                        label = "idx_scale_$idx"
                                     )
+                                    val animatedShiftX by animateFloatAsState(
+                                        targetValue = targetShiftX,
+                                        animationSpec = motion.fastSpatialSpec(),
+                                        label = "idx_shift_$idx"
+                                    )
+
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                activeLetterIndex = idx
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val targetAppIdx = letterIndexMap[letter] ?: 0
+                                                scope.launch { gridState.animateScrollToItem(targetAppIdx) }
+                                            }
+                                            .testTag("drawer_index_letter_$letter")
+                                    ) {
+                                        Text(
+                                            text = letter.toString(),
+                                            style = if (dist == 0) {
+                                                MaterialTheme.typography.labelSmallEmphasized
+                                            } else {
+                                                MaterialTheme.typography.labelSmall
+                                            },
+                                            color = if (dist == 0) {
+                                                scheme.primary
+                                            } else if (dist == 1) {
+                                                scheme.onSurface
+                                            } else {
+                                                scheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                            },
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = animatedScale
+                                                scaleY = animatedScale
+                                                translationX = animatedShiftX
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Clean tonal spring-animated letter badge while scrubbing A–Z
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = activeLetter != null,
-                        enter = scaleIn(
-                            initialScale = 0.6f,
-                            animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
-                        ),
-                        exit = scaleOut(
-                            targetScale = 0.6f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMedium)
-                        ),
-                        modifier = Modifier.align(Alignment.Center)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        // Large floating tonal letter bubble via MaterialTheme.motionScheme.fastSpatialSpec()
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = activeLetter != null,
+                            enter = scaleIn(
+                                initialScale = 0.55f,
+                                animationSpec = motion.fastSpatialSpec()
+                            ),
+                            exit = scaleOut(
+                                targetScale = 0.55f,
+                                animationSpec = motion.fastSpatialSpec()
+                            ),
                             modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(scheme.primaryContainer)
+                                .align(Alignment.Center)
+                                .testTag("drawer_alphabet_bubble")
                         ) {
-                            Text(
-                                text = (activeLetter ?: 'A').toString().uppercase(Locale.getDefault()),
-                                style = MaterialTheme.typography.displaySmall,
-                                color = scheme.onPrimaryContainer
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .clip(MaterialTheme.shapes.extraLarge)
+                                    .background(scheme.primaryContainer)
+                            ) {
+                                Text(
+                                    text = (activeLetter ?: 'A').toString().uppercase(Locale.getDefault()),
+                                    style = MaterialTheme.typography.displayMediumEmphasized,
+                                    color = scheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
                 }

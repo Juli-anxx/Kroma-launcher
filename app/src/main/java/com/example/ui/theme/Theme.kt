@@ -2,7 +2,9 @@ package com.example.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -11,6 +13,7 @@ import com.example.model.PalettePreset
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KromaTheme(
     palettePreset: PalettePreset = PalettePreset.TERRACOTA,
@@ -33,10 +36,11 @@ fun KromaTheme(
         paletteColorScheme(effectivePreset, darkTheme)
     }
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        typography = KromaTypography,
+        motionScheme = MotionScheme.expressive(),
         shapes = KromaShapes,
+        typography = KromaTypography,
         content = content
     )
 }

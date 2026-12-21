@@ -1,18 +1,12 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.provider.Settings
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.DeviceTelemetryHelper
 import com.example.data.InstalledAppsRepository
 import com.example.data.LauncherPreferencesRepository
@@ -34,10 +28,13 @@ import com.example.model.IconShapeStyle
 import com.example.model.LauncherFolder
 import com.example.model.LauncherSettings
 import com.example.model.PalettePreset
+import com.example.model.PlacedWidget
 import com.example.model.QuickNote
 import com.example.model.QuickSystemAction
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
+import com.example.model.WidgetProviderGroup
+import com.example.widget.KromaAppWidgetManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -88,6 +85,13 @@ data class LauncherUiState(
     val selectedAppForSheet: AppInfo? = null,
     val isSearchOpen: Boolean = false,
     val isStudioOpen: Boolean = false,
+    val studioInitialTab: Int = 0,
+    val isHomeMenuOpen: Boolean = false,
+    val isWidgetPickerOpen: Boolean = false,
+    val isLoadingWidgets: Boolean = false,
+    val widgetProviderGroups: List<WidgetProviderGroup> = emptyList(),
+    val placedWidgets: List<PlacedWidget> = emptyList(),
+    val editingWidgetId: Int? = null,
     val isFocusSheetOpen: Boolean = false,
     val isEdgePanelOpen: Boolean = false,
     val isVaultUnlocked: Boolean = false,
@@ -101,6 +105,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val prefsRepo = LauncherPreferencesRepository(application)
     private val appsRepo = InstalledAppsRepository(application)
     private val telemetry = DeviceTelemetryHelper(application)
+    val widgetManager = KromaAppWidgetManager(application)
 
     private val rawAppsFlow = MutableStateFlow<List<RawInstalledApp>>(emptyList())
 
@@ -120,56 +125,56 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             title = "Wi-Fi",
             subtitle = "Redes inalámbricas",
             keywords = listOf("wifi", "wi-fi", "internet", "red", "datos"),
-            icon = Icons.Rounded.Wifi
+            iconRes = R.drawable.ic_sym_wifi
         ),
         QuickSystemAction(
             id = "bluetooth",
             title = "Bluetooth",
             subtitle = "Dispositivos conectados",
             keywords = listOf("bluetooth", "bt", "audifonos", "auriculares"),
-            icon = Icons.Rounded.Bluetooth
+            iconRes = R.drawable.ic_sym_bluetooth
         ),
         QuickSystemAction(
             id = "display",
             title = "Pantalla y brillo",
             subtitle = "Ajustes visuales",
             keywords = listOf("pantalla", "brillo", "display", "oscuro"),
-            icon = Icons.Rounded.Brightness6
+            iconRes = R.drawable.ic_sym_display
         ),
         QuickSystemAction(
             id = "sound",
             title = "Sonido y vibración",
             subtitle = "Volumen y tonos",
             keywords = listOf("sonido", "volumen", "audio", "vibracion", "silencio"),
-            icon = Icons.AutoMirrored.Rounded.VolumeUp
+            iconRes = R.drawable.ic_sym_graphic_eq
         ),
         QuickSystemAction(
             id = "battery",
             title = "Batería",
             subtitle = "Energía y ahorro",
             keywords = listOf("bateria", "energia", "carga", "battery"),
-            icon = Icons.Rounded.BatteryChargingFull
+            iconRes = R.drawable.ic_sym_battery_charging
         ),
         QuickSystemAction(
             id = "torch",
             title = "Linterna",
             subtitle = "Encender o apagar flash",
             keywords = listOf("linterna", "flash", "luz", "torch"),
-            icon = Icons.Rounded.FlashlightOn
+            iconRes = R.drawable.ic_sym_flashlight
         ),
         QuickSystemAction(
             id = "default_home",
             title = "Launcher predeterminado",
             subtitle = "Elegir Kroma como pantalla de inicio",
             keywords = listOf("launcher", "inicio", "predeterminado", "home", "kroma"),
-            icon = Icons.Rounded.Home
+            iconRes = R.drawable.ic_sym_home
         ),
         QuickSystemAction(
             id = "settings",
             title = "Ajustes del dispositivo",
             subtitle = "Configuración de Android",
             keywords = listOf("ajustes", "configuracion", "sistema", "settings"),
-            icon = Icons.Rounded.Settings
+            iconRes = R.drawable.ic_sym_settings
         )
     )
 
@@ -213,8 +218,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             searchMatchingApps = projected.searchMatchingApps,
                             searchMatchingActions = projected.searchMatchingActions,
                             mathResult = projected.mathResult,
-                            quickNotes = projected.quickNotes
+                            quickNotes = projected.quickNotes,
+                            placedWidgets = projected.placedWidgets
                         )
+                    }
+                    if (projected.hadOrphanedWidgets) {
+                        prefsRepo.savePlacedWidgets(projected.placedWidgets)
                     }
                 }
         }
@@ -256,7 +265,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val searchMatchingApps: List<AppInfo>,
         val searchMatchingActions: List<QuickSystemAction>,
         val mathResult: String?,
-        val quickNotes: List<QuickNote>
+        val quickNotes: List<QuickNote>,
+        val placedWidgets: List<PlacedWidget>,
+        val hadOrphanedWidgets: Boolean
     )
 
     private fun projectState(
@@ -338,6 +349,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         val (matchingApps, matchingActions, mathRes) = computeSearchResults(query, visibleApps)
 
+        val validWidgets = widgetManager.pruneOrphanedWidgets(persisted.placedWidgets)
+        val hadOrphans = validWidgets.size != persisted.placedWidgets.size
+
         return ProjectedData(
             settings = persisted.settings,
             allApps = apps,
@@ -354,7 +368,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             searchMatchingApps = matchingApps,
             searchMatchingActions = matchingActions,
             mathResult = mathRes,
-            quickNotes = persisted.quickNotes
+            quickNotes = persisted.quickNotes,
+            placedWidgets = validWidgets,
+            hadOrphanedWidgets = hadOrphans
         )
     }
 
@@ -803,13 +819,138 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         appsRepo.openDefaultHomeSettings()
     }
 
-    fun openStudio() {
+    fun startWidgetHostListening() {
+        widgetManager.startListeningSafe()
+    }
+
+    fun stopWidgetHostListening() {
+        widgetManager.stopListeningSafe()
+    }
+
+    fun validatePlacedWidgets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = _uiState.value.placedWidgets
+            if (current.isEmpty()) return@launch
+            val valid = widgetManager.pruneOrphanedWidgets(current)
+            if (valid.size != current.size) {
+                prefsRepo.savePlacedWidgets(valid)
+            }
+        }
+    }
+
+    fun openHomeMenu() {
+        _uiState.update {
+            it.copy(
+                isHomeMenuOpen = true,
+                editingWidgetId = null
+            )
+        }
+    }
+
+    fun closeHomeMenu() {
+        _uiState.update { it.copy(isHomeMenuOpen = false) }
+    }
+
+    fun openWidgetPicker() {
+        _uiState.update {
+            it.copy(
+                isHomeMenuOpen = false,
+                isWidgetPickerOpen = true,
+                isLoadingWidgets = true
+            )
+        }
+        viewModelScope.launch {
+            val groups = widgetManager.loadInstalledProviderGroups()
+            _uiState.update {
+                it.copy(
+                    isLoadingWidgets = false,
+                    widgetProviderGroups = groups
+                )
+            }
+        }
+    }
+
+    fun closeWidgetPicker() {
+        _uiState.update { it.copy(isWidgetPickerOpen = false) }
+    }
+
+    fun addPlacedWidget(appWidgetId: Int, providerInfo: AppWidgetProviderInfo) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val provider = providerInfo.provider ?: return
+        val colSpan = KromaAppWidgetManager.computeCellSpan(providerInfo.minWidth, maxSpan = 4)
+        val rowSpan = KromaAppWidgetManager.computeCellSpan(providerInfo.minHeight, maxSpan = 3)
+        viewModelScope.launch {
+            val current = _uiState.value.placedWidgets.filterNot { it.appWidgetId == appWidgetId }
+            val next = current + PlacedWidget(
+                appWidgetId = appWidgetId,
+                providerPackage = provider.packageName,
+                providerClass = provider.className,
+                colSpan = colSpan,
+                rowSpan = rowSpan,
+                orderIndex = current.size
+            )
+            prefsRepo.savePlacedWidgets(next)
+            _uiState.update { it.copy(isWidgetPickerOpen = false, editingWidgetId = null) }
+            showMessage("Widget agregado a la pantalla principal")
+        }
+    }
+
+    fun removePlacedWidget(appWidgetId: Int) {
+        viewModelScope.launch {
+            widgetManager.deleteWidgetId(appWidgetId)
+            val updated = _uiState.value.placedWidgets
+                .filterNot { it.appWidgetId == appWidgetId }
+                .mapIndexed { idx, w -> w.copy(orderIndex = idx) }
+            prefsRepo.savePlacedWidgets(updated)
+            _uiState.update {
+                it.copy(editingWidgetId = if (it.editingWidgetId == appWidgetId) null else it.editingWidgetId)
+            }
+            showMessage("Widget eliminado")
+        }
+    }
+
+    fun resizePlacedWidget(appWidgetId: Int, colSpan: Int, rowSpan: Int) {
+        viewModelScope.launch {
+            val updated = _uiState.value.placedWidgets.map { w ->
+                if (w.appWidgetId == appWidgetId) {
+                    w.copy(colSpan = colSpan.coerceIn(2, 4), rowSpan = rowSpan.coerceIn(1, 3))
+                } else {
+                    w
+                }
+            }
+            prefsRepo.savePlacedWidgets(updated)
+        }
+    }
+
+    fun movePlacedWidget(appWidgetId: Int, delta: Int) {
+        viewModelScope.launch {
+            val current = _uiState.value.placedWidgets.toMutableList()
+            val idx = current.indexOfFirst { it.appWidgetId == appWidgetId }
+            if (idx == -1) return@launch
+            val targetIdx = (idx + delta).coerceIn(0, current.lastIndex)
+            if (targetIdx == idx) return@launch
+            val item = current.removeAt(idx)
+            current.add(targetIdx, item)
+            val reindexed = current.mapIndexed { i, w -> w.copy(orderIndex = i) }
+            prefsRepo.savePlacedWidgets(reindexed)
+        }
+    }
+
+    fun setEditingWidget(appWidgetId: Int?) {
+        _uiState.update { it.copy(editingWidgetId = appWidgetId) }
+    }
+
+    fun openStudio(initialTab: Int = 0) {
         _uiState.update {
             it.copy(
                 isStudioOpen = true,
+                studioInitialTab = initialTab,
+                isHomeMenuOpen = false,
+                isWidgetPickerOpen = false,
                 isSearchOpen = false,
                 isFocusSheetOpen = false,
-                isEdgePanelOpen = false
+                isEdgePanelOpen = false,
+                editingWidgetId = null
             )
         }
     }
@@ -822,8 +963,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 isFocusSheetOpen = true,
+                isHomeMenuOpen = false,
+                isWidgetPickerOpen = false,
                 isSearchOpen = false,
-                isStudioOpen = false
+                isStudioOpen = false,
+                editingWidgetId = null
             )
         }
     }

@@ -3,14 +3,12 @@ package com.example.ui.components
 import android.graphics.Rect
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,13 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,9 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -52,18 +45,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AppInfo
-import com.example.model.GlassStyle
 import com.example.model.IconShapeStyle
+import com.example.ui.theme.KromaColorTokens
+import com.example.ui.theme.KromaSpacing
 import com.example.ui.theme.toComposeShape
+import com.example.ui.theme.toPressedShape
 import kotlin.math.roundToInt
 
 /**
- * Clean 2026 flagship app icon:
- * - Scales to 0.92 with physical spring bounce on touch.
- * - Captures exact window bounds so the app launches visually from the icon.
- * - Plain text label with subtle soft shadow on wallpaper (zero pill background, zero glowing rim border).
+ * Kroma Expressive App Icon:
+ * - Press feedback: scales to 0.9f with subtle corner morph using MaterialTheme.motionScheme.fastSpatialSpec()
+ *   and rebounds cleanly on release.
+ * - Full-color icons by default or full M3 themed monochrome (primaryContainer + onPrimaryContainer, never desaturated gray).
+ * - Captures window bounds so apps open cleanly from the tapped icon via ActivityOptions.makeClipRevealAnimation.
+ * - Plain readable labels with subtle shadow protection over wallpaper (no pill behind each name).
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveAppIcon(
     app: AppInfo,
@@ -72,70 +69,56 @@ fun ExpressiveAppIcon(
     showLabel: Boolean = true,
     overWallpaper: Boolean = true,
     themedIcons: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") glassStyle: GlassStyle = GlassStyle.LIQUID,
-    @Suppress("UNUSED_PARAMETER") hasDoubleTapShortcut: Boolean = false,
     onClick: () -> Unit,
     onClickWithBounds: ((View, Rect) -> Unit)? = null,
     onDoubleClick: (() -> Unit)? = null,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val hostView = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+
     var iconBounds by remember { mutableStateOf<Rect?>(null) }
 
-    // Physical spring 0.92 press feedback
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.56f,
-            stiffness = 520f
-        ),
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "icon_press_scale"
     )
 
-    val shape = iconShapeStyle.toComposeShape()
-    val scheme = MaterialTheme.colorScheme
+    val activeShape = if (pressed) iconShapeStyle.toPressedShape() else iconShapeStyle.toComposeShape()
+    val containerBg = if (themedIcons) scheme.primaryContainer else scheme.surfaceContainerHigh
 
-    val grayscaleFilter = remember(themedIcons) {
+    val themedColorFilter = remember(themedIcons, scheme.onPrimaryContainer) {
         if (themedIcons) {
-            val matrix = ColorMatrix().apply { setToSaturation(0.12f) }
-            ColorFilter.colorMatrix(matrix)
+            ColorFilter.tint(scheme.onPrimaryContainer, BlendMode.SrcIn)
         } else {
             null
         }
     }
 
-    val labelColor = if (overWallpaper) Color.White else scheme.onSurface
-    val labelShadow = if (overWallpaper) {
+    val wallpaperTextShadow = remember {
         Shadow(
-            color = Color.Black.copy(alpha = 0.58f),
+            color = KromaColorTokens.OnWallpaperShadow,
             offset = Offset(0f, 2f),
             blurRadius = 8f
         )
-    } else {
-        null
     }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .widthIn(min = 56.dp, max = 88.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .widthIn(min = KromaSpacing.touchTargetMin, max = iconSize + 24.dp)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = null,
                 onClick = {
-                    val b = iconBounds
-                    if (onClickWithBounds != null && b != null) {
-                        onClickWithBounds(hostView, b)
+                    val rect = iconBounds
+                    if (onClickWithBounds != null && rect != null) {
+                        onClickWithBounds(hostView, rect)
                     } else {
                         onClick()
                     }
@@ -146,7 +129,7 @@ fun ExpressiveAppIcon(
                     onLongClick()
                 }
             )
-            .padding(vertical = 4.dp, horizontal = 2.dp)
+            .padding(vertical = KromaSpacing.xs)
             .testTag("app_icon_${app.packageName}")
     ) {
         Box(
@@ -154,36 +137,37 @@ fun ExpressiveAppIcon(
             modifier = Modifier
                 .size(iconSize)
                 .onGloballyPositioned { coords ->
-                    val rect = coords.boundsInWindow()
+                    val b = coords.boundsInWindow()
                     iconBounds = Rect(
-                        rect.left.roundToInt(),
-                        rect.top.roundToInt(),
-                        rect.right.roundToInt(),
-                        rect.bottom.roundToInt()
+                        b.left.roundToInt(),
+                        b.top.roundToInt(),
+                        b.right.roundToInt(),
+                        b.bottom.roundToInt()
                     )
                 }
-                .clip(shape)
-                .background(
-                    if (themedIcons) scheme.primaryContainer
-                    else scheme.surfaceContainerHigh.copy(alpha = if (overWallpaper) 0.35f else 0.72f)
-                )
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(activeShape)
+                .background(containerBg)
         ) {
             if (app.icon != null) {
                 Image(
                     bitmap = app.icon,
                     contentDescription = app.label,
                     contentScale = ContentScale.Crop,
-                    colorFilter = grayscaleFilter,
+                    colorFilter = themedColorFilter,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(if (themedIcons) 8.dp else 0.dp)
+                        .padding(if (themedIcons) KromaSpacing.sm else 0.dp)
+                        .clip(activeShape)
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Rounded.Apps,
-                    contentDescription = app.label,
-                    tint = if (themedIcons) scheme.onPrimaryContainer else scheme.primary,
-                    modifier = Modifier.size(iconSize * 0.50f)
+                Text(
+                    text = app.label.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = if (themedIcons) scheme.onPrimaryContainer else scheme.primary
                 )
             }
         }
@@ -192,11 +176,16 @@ fun ExpressiveAppIcon(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = app.label,
-                style = MaterialTheme.typography.labelMedium.copy(shadow = labelShadow),
-                color = labelColor,
+                style = if (overWallpaper) {
+                    MaterialTheme.typography.labelMedium.copy(shadow = wallpaperTextShadow)
+                } else {
+                    MaterialTheme.typography.labelMedium
+                },
+                color = if (overWallpaper) KromaColorTokens.OnWallpaperPrimary else scheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
         }
     }

@@ -1,13 +1,12 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,19 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DoubleArrow
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,18 +36,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.model.AppCategory
 import com.example.model.AppInfo
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherFolder
+import com.example.ui.theme.KromaNestedCardShape
+import com.example.ui.theme.KromaSpacing
+import com.example.ui.theme.KromaTopSheetShape
 import com.example.ui.theme.toComposeShape
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppOptionsSheet(
     app: AppInfo,
@@ -80,24 +73,24 @@ fun AppOptionsSheet(
     onOpenAppInfo: () -> Unit,
     onUninstall: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pickingDoubleTap by remember { mutableStateOf(false) }
-    var showCreateFolderDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        containerColor = scheme.surfaceContainerLow,
+        scrimColor = scheme.scrim.copy(alpha = 0.32f),
+        shape = KromaTopSheetShape
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(horizontal = KromaSpacing.lg)
+                .padding(bottom = KromaSpacing.lg)
         ) {
-            // App header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -107,35 +100,37 @@ fun AppOptionsSheet(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(iconShapeStyle.toComposeShape())
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .background(scheme.surfaceContainerHigh)
                 ) {
                     if (app.icon != null) {
                         Image(
                             bitmap = app.icon,
                             contentDescription = app.label,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(48.dp).clip(iconShapeStyle.toComposeShape())
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(iconShapeStyle.toComposeShape())
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(KromaSpacing.md))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = app.label,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        color = scheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${app.category.displayName} • ${app.launchCount} aperturas",
+                        text = "${app.category.displayName} · ${app.launchCount} aperturas",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(KromaSpacing.md))
 
             if (pickingDoubleTap) {
                 Row(
@@ -145,7 +140,7 @@ fun AppOptionsSheet(
                 ) {
                     Text(
                         text = "App al hacer doble toque",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMediumEmphasized
                     )
                     TextButton(onClick = { pickingDoubleTap = false }) {
                         Text("Volver")
@@ -172,21 +167,24 @@ fun AppOptionsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .heightIn(min = KromaSpacing.touchTargetMin)
+                                .clip(MaterialTheme.shapes.large)
                                 .clickable {
                                     onAssignDoubleTap(target.packageName)
                                     pickingDoubleTap = false
                                     onDismiss()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .padding(horizontal = KromaSpacing.md, vertical = KromaSpacing.sm)
                         ) {
                             if (target.icon != null) {
                                 Image(
                                     bitmap = target.icon,
                                     contentDescription = target.label,
-                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(MaterialTheme.shapes.small)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(KromaSpacing.md))
                             }
                             Text(
                                 text = target.label,
@@ -198,86 +196,97 @@ fun AppOptionsSheet(
                     }
                 }
             } else {
-                // Expressive Action Pills Row
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ExpressiveSheetActionPill(
-                        icon = Icons.Rounded.OpenInNew,
+                        iconRes = R.drawable.ic_sym_open_in_new,
                         label = "Abrir",
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = scheme.primaryContainer,
+                        contentColor = scheme.onPrimaryContainer,
                         onClick = {
                             onDismiss()
                             onLaunch()
                         },
-                        modifier = Modifier.weight(1f).testTag("sheet_open_app")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sheet_open_app")
                     )
                     ExpressiveSheetActionPill(
-                        icon = Icons.Rounded.PushPin,
-                        label = if (isPinned) "Desfijar" else "Fijar Inicio",
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        iconRes = R.drawable.ic_sym_pin,
+                        label = if (isPinned) "Desfijar" else "Fijar",
+                        containerColor = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
                         onClick = {
                             onTogglePin()
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f).testTag("sheet_pin_app")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sheet_pin_app")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(KromaSpacing.sm))
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ExpressiveSheetActionPill(
-                        icon = Icons.Rounded.DoubleArrow,
+                        iconRes = R.drawable.ic_sym_double_arrow,
                         label = if (currentDoubleTapTarget != null) "2× ${currentDoubleTapTarget.label}" else "Doble toque",
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        containerColor = scheme.tertiaryContainer,
+                        contentColor = scheme.onTertiaryContainer,
                         onClick = { pickingDoubleTap = true },
-                        modifier = Modifier.weight(1f).testTag("sheet_double_tap")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sheet_double_tap")
                     )
                     ExpressiveSheetActionPill(
-                        icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        iconRes = if (isHidden) R.drawable.ic_sym_visibility else R.drawable.ic_sym_visibility_off,
                         label = if (isHidden) "Mostrar" else "Ocultar",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = scheme.surfaceContainerHighest,
+                        contentColor = scheme.onSurface,
                         onClick = {
                             onToggleHidden()
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f).testTag("sheet_hide_app")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sheet_hide_app")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(KromaSpacing.md))
+                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(modifier = Modifier.height(KromaSpacing.sm))
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ExpressiveSheetActionPill(
-                        icon = Icons.Rounded.Info,
+                        iconRes = R.drawable.ic_sym_info,
                         label = "Info de app",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurface,
                         onClick = onOpenAppInfo,
-                        modifier = Modifier.weight(1f).testTag("sheet_app_info")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sheet_app_info")
                     )
                     if (!app.isSystemApp) {
                         ExpressiveSheetActionPill(
-                            icon = Icons.Rounded.DeleteOutline,
+                            iconRes = R.drawable.ic_sym_delete,
                             label = "Desinstalar",
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            containerColor = scheme.errorContainer,
+                            contentColor = scheme.onErrorContainer,
                             onClick = onUninstall,
-                            modifier = Modifier.weight(1f).testTag("sheet_uninstall_app")
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("sheet_uninstall_app")
                         )
                     }
                 }
@@ -286,12 +295,13 @@ fun AppOptionsSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExpressiveSheetActionPill(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     label: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
+    containerColor: Color,
+    contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -299,19 +309,23 @@ private fun ExpressiveSheetActionPill(
         onClick = onClick,
         color = containerColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(22.dp),
+        shape = KromaNestedCardShape,
         modifier = modifier.heightIn(min = 52.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = KromaSpacing.md, vertical = KromaSpacing.sm)
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(KromaSpacing.sm))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLargeEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

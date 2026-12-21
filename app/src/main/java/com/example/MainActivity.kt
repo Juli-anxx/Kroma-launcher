@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             launcherViewModel.refreshInstalledApps()
+            launcherViewModel.validatePlacedWidgets()
         }
     }
 
@@ -65,6 +66,16 @@ class MainActivity : ComponentActivity() {
                 KromaLauncherRoot(viewModel = launcherViewModel)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        launcherViewModel.startWidgetHostListening()
+    }
+
+    override fun onStop() {
+        launcherViewModel.stopWidgetHostListening()
+        super.onStop()
     }
 
     override fun onDestroy() {

@@ -1,18 +1,20 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,49 +25,44 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,16 +70,24 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DevicePulse
 import com.example.model.QuickNote
+import com.example.ui.theme.FrauncesEditorialAccentFamily
+import com.example.ui.theme.KromaNestedCardShape
+import com.example.ui.theme.KromaPillShape
+import com.example.ui.theme.KromaShapes
+import com.example.ui.theme.KromaSpacing
+import com.example.ui.theme.RoundedPolygonShape
 import java.util.Locale
 
 /**
- * Kroma 2026 Focus Sheet:
+ * Kroma Expressive Focus Sheet:
  * - Triggered via swipe-right gesture on Home (or from the live capsule / Settings).
- * - Maximum 3 Material 3 Expressive tonal blocks:
- *   1. Focus Timer (feeds the live Kroma capsule on Home while active)
- *   2. Quick Notes
+ * - Maximum 3 clean tonal Material 3 Expressive blocks:
+ *   1. Focus Timer (connected ButtonGroup for 15/25/45 + LinearWavyProgressIndicator + MaterialShapes completion badge)
+ *   2. Quick Notes (SegmentedListItem list)
  *   3. Read-only Device Telemetry (real battery, storage, RAM — zero fake toggles)
+ * - Adaptive 2-pane layout on Medium/Expanded widths (>= 600dp).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FocusHubScreen(
     devicePulse: DevicePulse,
@@ -111,115 +116,213 @@ fun FocusHubScreen(
             .fillMaxSize()
             .testTag("focus_hub_screen")
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 600.dp)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                // Editorial Header
-                item {
+            val isWide = maxWidth >= 600.dp
+
+            if (isWide) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 960.dp)
+                        .padding(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
+                ) {
+                    FocusHeader(
+                        onClose = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClose()
+                        }
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(KromaSpacing.lg)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Enfoque",
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = scheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Sesión, notas y estado real",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurfaceVariant
-                            )
-                        }
-                        FilledTonalIconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onClose()
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = scheme.surfaceContainerHigh,
-                                contentColor = scheme.onSurface
-                            ),
-                            modifier = Modifier.testTag("focus_close_button")
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(KromaSpacing.md),
+                            contentPadding = PaddingValues(bottom = KromaSpacing.lg)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_close)
-                            )
+                            item {
+                                FocusTimerBlock(
+                                    durationMinutes = focusDurationMinutes,
+                                    remainingSeconds = focusRemainingSeconds,
+                                    running = focusRunning,
+                                    onSelectDuration = { mins ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSetFocusDuration(mins)
+                                    },
+                                    onToggleRun = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleFocusTimer()
+                                    },
+                                    onReset = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onResetFocusTimer()
+                                    }
+                                )
+                            }
+                            item {
+                                DeviceTelemetryBlock(devicePulse = devicePulse)
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(KromaSpacing.md),
+                            contentPadding = PaddingValues(bottom = KromaSpacing.lg)
+                        ) {
+                            item {
+                                QuickNotesBlock(
+                                    notes = quickNotes,
+                                    draft = noteDraft,
+                                    onDraftChange = { noteDraft = it },
+                                    onSubmit = {
+                                        if (noteDraft.isNotBlank()) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onAddNote(noteDraft)
+                                            noteDraft = ""
+                                        }
+                                    },
+                                    onToggle = { id ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleNote(id)
+                                    },
+                                    onDelete = onDeleteNote
+                                )
+                            }
                         }
                     }
                 }
-
-                // Block 1: Focus Timer
-                item {
-                    FocusTimerBlock(
-                        durationMinutes = focusDurationMinutes,
-                        remainingSeconds = focusRemainingSeconds,
-                        running = focusRunning,
-                        onSelectDuration = { mins ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSetFocusDuration(mins)
-                        },
-                        onToggleRun = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleFocusTimer()
-                        },
-                        onReset = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onResetFocusTimer()
-                        }
-                    )
-                }
-
-                // Block 2: Quick Notes
-                item {
-                    QuickNotesBlock(
-                        notes = quickNotes,
-                        draft = noteDraft,
-                        onDraftChange = { noteDraft = it },
-                        onSubmit = {
-                            if (noteDraft.isNotBlank()) {
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 600.dp),
+                    contentPadding = PaddingValues(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
+                ) {
+                    item {
+                        FocusHeader(
+                            onClose = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onAddNote(noteDraft)
-                                noteDraft = ""
+                                onClose()
                             }
-                        },
-                        onToggle = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleNote(id)
-                        },
-                        onDelete = onDeleteNote
-                    )
-                }
+                        )
+                    }
 
-                // Block 3: Read-only Device Telemetry (real system sensors, zero fake toggles)
-                item {
-                    DeviceTelemetryBlock(devicePulse = devicePulse)
-                }
+                    // Block 1: Focus Timer
+                    item {
+                        FocusTimerBlock(
+                            durationMinutes = focusDurationMinutes,
+                            remainingSeconds = focusRemainingSeconds,
+                            running = focusRunning,
+                            onSelectDuration = { mins ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetFocusDuration(mins)
+                            },
+                            onToggleRun = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleFocusTimer()
+                            },
+                            onReset = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onResetFocusTimer()
+                            }
+                        )
+                    }
 
-                item {
-                    Spacer(modifier = Modifier.height(24.dp))
+                    // Block 2: Quick Notes
+                    item {
+                        QuickNotesBlock(
+                            notes = quickNotes,
+                            draft = noteDraft,
+                            onDraftChange = { noteDraft = it },
+                            onSubmit = {
+                                if (noteDraft.isNotBlank()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAddNote(noteDraft)
+                                    noteDraft = ""
+                                }
+                            },
+                            onToggle = { id ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleNote(id)
+                            },
+                            onDelete = onDeleteNote
+                        )
+                    }
+
+                    // Block 3: Read-only Device Telemetry (real system sensors, zero fake toggles)
+                    item {
+                        DeviceTelemetryBlock(devicePulse = devicePulse)
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(KromaSpacing.lg))
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FocusHeader(
+    onClose: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = KromaSpacing.sm, bottom = KromaSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Enfoque",
+                style = MaterialTheme.typography.headlineLargeEmphasized,
+                color = scheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(KromaSpacing.xs))
+            Text(
+                text = "Sesión, notas y estado real",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        FilledTonalIconButton(
+            onClick = onClose,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface
+            ),
+            modifier = Modifier
+                .size(KromaSpacing.touchTargetMin)
+                .testTag("focus_close_button")
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sym_close),
+                contentDescription = stringResource(R.string.cd_close)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FocusTimerBlock(
     durationMinutes: Int,
@@ -230,23 +333,25 @@ private fun FocusTimerBlock(
     onReset: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val totalSeconds = (durationMinutes * 60).coerceAtLeast(1)
     val rawProgress = (1f - (remainingSeconds.toFloat() / totalSeconds.toFloat())).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgress,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        animationSpec = motionScheme.defaultEffectsSpec(),
         label = "focus_progress"
     )
+
+    val isCompleted = remainingSeconds == 0
+    val completionShape = remember { RoundedPolygonShape(MaterialShapes.VerySunny) }
 
     val mins = remainingSeconds / 60
     val secs = remainingSeconds % 60
     val formatted = String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
+    val presets = remember { listOf(15, 25, 45) }
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = KromaShapes.extraLarge,
         color = scheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
@@ -255,83 +360,148 @@ private fun FocusTimerBlock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(KromaSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Temporizador",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (running) R.drawable.ic_sym_timer_filled else R.drawable.ic_sym_timer
+                        ),
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Temporizador",
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        color = scheme.onSurface
+                    )
+                }
+
                 if (running) {
                     Surface(
-                        shape = CircleShape,
+                        shape = KromaPillShape,
                         color = scheme.primaryContainer
                     ) {
                         Text(
                             text = "En cápsula",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMediumEmphasized,
                             color = scheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
 
-            Text(
-                text = formatted,
-                style = MaterialTheme.typography.displayMedium,
-                color = scheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatted,
+                    style = MaterialTheme.typography.displayMediumEmphasized,
+                    color = scheme.onSurface
+                )
 
-            LinearProgressIndicator(
+                // Punctual MaterialShapes + optional Fraunces editorial accent on timer completion
+                AnimatedVisibility(
+                    visible = isCompleted,
+                    enter = scaleIn(animationSpec = motionScheme.defaultSpatialSpec()),
+                    exit = scaleOut(animationSpec = motionScheme.fastSpatialSpec())
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(completionShape)
+                                .background(scheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sym_check),
+                                contentDescription = null,
+                                tint = scheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = "Listo",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = FrauncesEditorialAccentFamily
+                            ),
+                            color = scheme.primary
+                        )
+                    }
+                }
+            }
+
+            // Official Material 3 Expressive LinearWavyProgressIndicator
+            LinearWavyProgressIndicator(
                 progress = { animatedProgress },
                 color = scheme.primary,
                 trackColor = scheme.surfaceContainerHighest,
-                strokeCap = StrokeCap.Round,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .testTag("focus_wavy_progress")
             )
 
-            // Duration presets
+            // Official Material 3 Expressive connected ButtonGroup for 15 / 25 / 45 min
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
             ) {
-                listOf(15, 25, 45).forEach { preset ->
+                presets.forEachIndexed { index, preset ->
                     val selected = durationMinutes == preset
-                    val bg by animateColorAsState(
-                        targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "preset_bg"
-                    )
-                    val fg by animateColorAsState(
-                        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "preset_fg"
-                    )
-                    Surface(
-                        onClick = { onSelectDuration(preset) },
-                        shape = CircleShape,
-                        color = bg,
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        presets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    ToggleButton(
+                        checked = selected,
+                        onCheckedChange = { onSelectDuration(preset) },
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = scheme.surfaceContainerHigh,
+                            contentColor = scheme.onSurfaceVariant,
+                            checkedContainerColor = scheme.primaryContainer,
+                            checkedContentColor = scheme.onPrimaryContainer
+                        ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(KromaSpacing.touchTargetMin)
+                            .semantics { role = Role.RadioButton }
                             .testTag("focus_preset_$preset")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "$preset min",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = fg
+                        if (selected) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sym_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
+                            Spacer(modifier = Modifier.width(4.dp))
                         }
+                        Text(
+                            text = "$preset min",
+                            style = if (selected) {
+                                MaterialTheme.typography.labelLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            }
+                        )
                     }
                 }
             }
@@ -339,12 +509,12 @@ private fun FocusTimerBlock(
             // Action row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
                     onClick = onToggleRun,
-                    shape = CircleShape,
+                    shape = KromaPillShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = scheme.primary,
                         contentColor = scheme.onPrimary
@@ -355,14 +525,16 @@ private fun FocusTimerBlock(
                         .testTag("focus_play_pause_button")
                 ) {
                     Icon(
-                        imageVector = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        painter = painterResource(
+                            if (running) R.drawable.ic_sym_pause_filled else R.drawable.ic_sym_play_filled
+                        ),
                         contentDescription = stringResource(R.string.cd_focus_play_pause),
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(KromaSpacing.sm))
                     Text(
                         text = if (running) "Pausar" else "Iniciar",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLargeEmphasized
                     )
                 }
 
@@ -377,7 +549,7 @@ private fun FocusTimerBlock(
                         .testTag("focus_reset_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        painter = painterResource(R.drawable.ic_sym_refresh),
                         contentDescription = stringResource(R.string.cd_focus_reset)
                     )
                 }
@@ -386,6 +558,7 @@ private fun FocusTimerBlock(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QuickNotesBlock(
     notes: List<QuickNote>,
@@ -398,7 +571,7 @@ private fun QuickNotesBlock(
     val scheme = MaterialTheme.colorScheme
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = KromaShapes.extraLarge,
         color = scheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
@@ -407,19 +580,19 @@ private fun QuickNotesBlock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(KromaSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
         ) {
             Text(
                 text = "Notas rápidas",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = scheme.onSurface
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
             ) {
                 OutlinedTextField(
                     value = draft,
@@ -431,7 +604,7 @@ private fun QuickNotesBlock(
                         )
                     },
                     singleLine = true,
-                    shape = CircleShape,
+                    shape = KromaPillShape,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = scheme.primary,
                         unfocusedBorderColor = scheme.outlineVariant,
@@ -452,11 +625,11 @@ private fun QuickNotesBlock(
                         contentColor = scheme.onPrimaryContainer
                     ),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(KromaSpacing.touchTargetMin)
                         .testTag("add_note_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        painter = painterResource(R.drawable.ic_sym_add),
                         contentDescription = stringResource(R.string.cd_add_note)
                     )
                 }
@@ -469,29 +642,44 @@ private fun QuickNotesBlock(
                     color = scheme.onSurfaceVariant
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    notes.forEach { note ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(scheme.surfaceContainer)
-                                .clickable { onToggle(note.id) }
-                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-                                .testTag("note_item_${note.id}"),
-                            verticalAlignment = Alignment.CenterVertically
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    notes.forEachIndexed { index, note ->
+                        SegmentedListItem(
+                            onClick = { onToggle(note.id) },
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = notes.size),
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = scheme.surfaceContainer,
+                                contentColor = scheme.onSurface
+                            ),
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        if (note.completed) {
+                                            R.drawable.ic_sym_check_circle_filled
+                                        } else {
+                                            R.drawable.ic_sym_circle_outline
+                                        }
+                                    ),
+                                    contentDescription = null,
+                                    tint = if (note.completed) scheme.primary else scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { onDelete(note.id) },
+                                    modifier = Modifier.testTag("delete_note_${note.id}")
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_sym_delete),
+                                        contentDescription = stringResource(R.string.cd_delete_note),
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("note_item_${note.id}")
                         ) {
-                            Icon(
-                                imageVector = if (note.completed) {
-                                    Icons.Rounded.CheckCircle
-                                } else {
-                                    Icons.Rounded.RadioButtonUnchecked
-                                },
-                                contentDescription = null,
-                                tint = if (note.completed) scheme.primary else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = note.text,
                                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -503,20 +691,8 @@ private fun QuickNotesBlock(
                                 ),
                                 color = if (note.completed) scheme.onSurfaceVariant else scheme.onSurface,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                overflow = TextOverflow.Ellipsis
                             )
-                            IconButton(
-                                onClick = { onDelete(note.id) },
-                                modifier = Modifier.testTag("delete_note_${note.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.cd_delete_note),
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
                         }
                     }
                 }
@@ -525,6 +701,7 @@ private fun QuickNotesBlock(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DeviceTelemetryBlock(
     devicePulse: DevicePulse
@@ -532,7 +709,7 @@ private fun DeviceTelemetryBlock(
     val scheme = MaterialTheme.colorScheme
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = KromaShapes.extraLarge,
         color = scheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
@@ -541,37 +718,37 @@ private fun DeviceTelemetryBlock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(KromaSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
         ) {
             Text(
                 text = "Dispositivo",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = scheme.onSurface
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
             ) {
                 TelemetryMetricTile(
-                    icon = if (devicePulse.isCharging) {
-                        Icons.Rounded.BatteryChargingFull
+                    iconRes = if (devicePulse.isCharging) {
+                        R.drawable.ic_sym_battery_charging
                     } else {
-                        Icons.Rounded.BatteryStd
+                        R.drawable.ic_sym_battery
                     },
                     value = "${devicePulse.batteryPercent}%",
                     label = if (devicePulse.isCharging) "Cargando" else "Batería",
                     modifier = Modifier.weight(1f)
                 )
                 TelemetryMetricTile(
-                    icon = Icons.Rounded.Storage,
+                    iconRes = R.drawable.ic_sym_storage,
                     value = String.format(Locale.getDefault(), "%.0f GB", devicePulse.freeStorageGb),
                     label = "Libre",
                     modifier = Modifier.weight(1f)
                 )
                 TelemetryMetricTile(
-                    icon = Icons.Rounded.Memory,
+                    iconRes = R.drawable.ic_sym_memory,
                     value = "${devicePulse.usedRamPercent}%",
                     label = "RAM",
                     modifier = Modifier.weight(1f)
@@ -581,34 +758,35 @@ private fun DeviceTelemetryBlock(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TelemetryMetricTile(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     value: String,
     label: String,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = KromaNestedCardShape,
         color = scheme.surfaceContainer,
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 12.dp, vertical = KromaSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(KromaSpacing.xs)
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = scheme.primary,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = scheme.onSurface,
                 maxLines = 1
             )
