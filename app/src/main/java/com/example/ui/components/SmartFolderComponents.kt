@@ -130,20 +130,23 @@ fun SmartFolderTile(
                     scaleY = scale
                 }
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(shape)
-                    .background(scheme.surfaceContainerHigh.copy(alpha = 0.76f))
-                    .padding(6.dp)
+            KromaMaterialSurface(
+                shape = shape,
+                role = KromaMaterialRole.PILL,
+                modifier = Modifier.fillMaxSize()
             ) {
-                val previewApps = apps.take(4)
-                val miniSize = (iconSize - 18.dp) / 2
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp)
                 ) {
+                    val previewApps = apps.take(4)
+                    val miniSize = (iconSize - 18.dp) / 2
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         previewApps.getOrNull(0)?.let { app ->
                             AppIconArtwork(
@@ -183,6 +186,7 @@ fun SmartFolderTile(
                         }
                     }
                 }
+            }
             }
 
             if (totalBadges > 0) {
@@ -246,10 +250,9 @@ fun SmartFolderOverlay(
             .padding(KromaSpacing.lg)
             .testTag("smart_folder_overlay")
     ) {
-        Surface(
+        KromaMaterialSurface(
             shape = MaterialTheme.shapes.extraLarge,
-            color = scheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
+            role = KromaMaterialRole.OVERLAY,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)

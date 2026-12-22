@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -74,9 +76,12 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.AppInfo
+import com.example.model.AppNotificationBadge
 import com.example.model.ClockStyle
 import com.example.model.DevicePulse
 import com.example.model.HomeProfile
@@ -96,6 +101,7 @@ import com.example.ui.theme.KromaPillShape
 import com.example.ui.theme.KromaSpacing
 import com.example.widget.KromaAppWidgetManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -128,7 +134,9 @@ fun HomeScreen(
     editingStackId: String? = null,
     widgetManager: KromaAppWidgetManager,
     doubleTapShortcuts: Map<String, String>,
-    devicePulse: DevicePulse,
+    devicePulse: DevicePulse = DevicePulse(),
+    devicePulseFlow: StateFlow<DevicePulse>? = null,
+    notificationBadgesFlow: StateFlow<Map<String, AppNotificationBadge>>? = null,
     mediaState: MediaIslandState = MediaIslandState(),
     upcomingEvent: UpcomingCalendarEvent? = null,
     focusRunning: Boolean,
@@ -145,7 +153,10 @@ fun HomeScreen(
     onLaunchPackage: (String) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
     onOpenFolder: (String) -> Unit = {},
-    onOpenHomeMenu: () -> Unit,
+    onOpenHomeMenu: () -> Unit = {},
+    onOpenWallpaperAndStyle: () -> Unit = {},
+    onOpenWidgets: () -> Unit = {},
+    onOpenHomeSettings: () -> Unit = {},
     onDoubleTapHome: () -> Unit = {},
     onCycleMode: (Int) -> Unit = {},
     onOpenFocusSheet: () -> Unit,
@@ -162,6 +173,13 @@ fun HomeScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val livePulse = if (devicePulseFlow != null) {
+        devicePulseFlow.collectAsStateWithLifecycle().value
+    } else {
+        devicePulse
+    }
+    var showPixelMenu by remember { mutableStateOf(false) }
+    var pixelMenuOffset by remember { mutableStateOf(Offset.Zero) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -176,8 +194,8 @@ fun HomeScreen(
     val effectiveFocusLive = settings.islandEnabled && settings.islandShowFocus && focusRunning
     val effectiveMediaLive = settings.islandEnabled && settings.islandShowMedia && mediaState.isVisible
     val effectiveEventLive = settings.islandEnabled && settings.islandShowCalendar && isEventImminent
-    val effectiveChargingLive = settings.islandEnabled && settings.islandShowChargingAndTorch && devicePulse.isCharging
-    val effectiveTorchLive = settings.islandEnabled && settings.islandShowChargingAndTorch && devicePulse.torchOn
+    val effectiveChargingLive = settings.islandEnabled && settings.islandShowChargingAndTorch && livePulse.isCharging
+    val effectiveTorchLive = settings.islandEnabled && settings.islandShowChargingAndTorch && livePulse.torchOn
 
     val hasLiveActivity = effectiveFocusLive ||
         effectiveMediaLive ||
@@ -214,19 +232,40 @@ fun HomeScreen(
                 .pointerInput(editingStackId) {
                     detectTapGestures(
                         onTap = {
+                            if (showPixelMenu) showPixelMenu = false
                             if (editingStackId != null) onSetEditingStack(null)
                         },
                         onDoubleTap = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDoubleTapHome()
                         },
-                        onLongPress = {
+                        onLongPress = { offset ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onOpenHomeMenu()
+                            pixelMenuOffset = offset
+                            showPixelMenu = true
                         }
                     )
                 }
                 .testTag("home_empty_canvas")
+        )
+
+        // Pixel-style floating context menu anchored directly at the long-press coordinates
+        PixelHomeLongPressMenu(
+            expanded = showPixelMenu,
+            pressOffset = pixelMenuOffset,
+            onDismiss = { showPixelMenu = false },
+            onWallpaperAndStyle = {
+                showPixelMenu = false
+                onOpenWallpaperAndStyle()
+            },
+            onWidgets = {
+                showPixelMenu = false
+                onOpenWidgets()
+            },
+            onHomeSettings = {
+                showPixelMenu = false
+                onOpenHomeSettings()
+            }
         )
 
         Column(
@@ -253,7 +292,7 @@ fun HomeScreen(
                     focusRemainingSeconds = focusRemainingSeconds,
                     mediaState = if (effectiveMediaLive) mediaState else MediaIslandState(),
                     imminentEvent = if (effectiveEventLive) upcomingEvent else null,
-                    devicePulse = devicePulse.copy(
+                    devicePulse = livePulse.copy(
                         isCharging = effectiveChargingLive,
                         torchOn = effectiveTorchLive
                     ),
@@ -273,7 +312,7 @@ fun HomeScreen(
                 nowMillis = nowMillis,
                 clockStyle = settings.clockStyle,
                 showLiveLine = settings.showLiveLineOnHome,
-                devicePulse = devicePulse,
+                devicePulse = livePulse,
                 activeProfile = settings.activeProfile,
                 upcomingEvent = upcomingEvent,
                 onOpenCalendar = onOpenCalendar,
@@ -374,7 +413,9 @@ fun HomeScreen(
                                                 showLabel = settings.showHomeLabels,
                                                 overWallpaper = true,
                                                 themedIcons = settings.themedIcons,
-                                                notificationCount = if (settings.showNotificationBadges) app.notificationCount else 0,
+                                                notificationCount = app.notificationCount,
+                                                notificationBadgesFlow = notificationBadgesFlow,
+                                                showNotificationBadges = settings.showNotificationBadges,
                                                 onClick = { onLaunchApp(app, null, null) },
                                                 onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
                                                 onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
@@ -425,6 +466,7 @@ fun HomeScreen(
                     apps = dockApps.take(4),
                     settings = settings,
                     doubleTapShortcuts = doubleTapShortcuts,
+                    notificationBadgesFlow = notificationBadgesFlow,
                     onLaunchApp = onLaunchApp,
                     onLaunchPackage = onLaunchPackage,
                     onLongPressApp = onLongPressApp,
@@ -703,6 +745,7 @@ fun LiveKromaCapsule(
         FrostedPillContainer(
             wallpaperPreset = settings.wallpaperPreset,
             customWallpaperUri = settings.customWallpaperUri,
+            materialStyle = settings.materialStyle,
             shape = RoundedCornerShape(cornerDp),
             modifier = Modifier
                 .widthIn(max = if (expanded) 340.dp else 284.dp)
@@ -1281,6 +1324,7 @@ private fun FloatingExpressiveDock(
     apps: List<AppInfo>,
     settings: LauncherSettings,
     doubleTapShortcuts: Map<String, String>,
+    notificationBadgesFlow: StateFlow<Map<String, AppNotificationBadge>>? = null,
     onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
     onLaunchPackage: (String) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
@@ -1298,6 +1342,7 @@ private fun FloatingExpressiveDock(
         FrostedPillContainer(
             wallpaperPreset = settings.wallpaperPreset,
             customWallpaperUri = settings.customWallpaperUri,
+            materialStyle = settings.materialStyle,
             shape = KromaPillShape,
             modifier = Modifier
                 .then(
@@ -1347,7 +1392,9 @@ private fun FloatingExpressiveDock(
                             showLabel = false,
                             overWallpaper = true,
                             themedIcons = settings.themedIcons,
-                            notificationCount = if (settings.showNotificationBadges) app.notificationCount else 0,
+                            notificationCount = app.notificationCount,
+                            notificationBadgesFlow = notificationBadgesFlow,
+                            showNotificationBadges = settings.showNotificationBadges,
                             onClick = { onLaunchApp(app, null, null) },
                             onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
                             onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
@@ -1385,6 +1432,7 @@ private fun BottomSearchPill(
             wallpaperPreset = settings.wallpaperPreset,
             customWallpaperUri = settings.customWallpaperUri,
             intensity = settings.searchPillIntensity,
+            materialStyle = settings.materialStyle,
             shape = KromaPillShape,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1440,5 +1488,106 @@ private fun BottomSearchPill(
                 }
             }
         }
+    }
+}
+
+/**
+ * Pixel-style floating context menu anchored directly at the long-press point on Home wallpaper.
+ * Provides quick access to Wallpaper & style, Widgets, and Home screen settings.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PixelHomeLongPressMenu(
+    expanded: Boolean,
+    pressOffset: Offset,
+    onDismiss: () -> Unit,
+    onWallpaperAndStyle: () -> Unit,
+    onWidgets: () -> Unit,
+    onHomeSettings: () -> Unit
+) {
+    val density = LocalDensity.current
+    val scheme = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val dpOffset = with(density) {
+        DpOffset(
+            x = pressOffset.x.toDp().coerceAtLeast(16.dp),
+            y = pressOffset.y.toDp().coerceAtLeast(16.dp)
+        )
+    }
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        offset = dpOffset,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = scheme.surfaceContainerHigh,
+        modifier = Modifier.testTag("pixel_home_long_press_menu")
+    ) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Fondo de pantalla y estilo",
+                    style = MaterialTheme.typography.bodyLargeEmphasized,
+                    color = scheme.onSurface
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_wallpaper),
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onWallpaperAndStyle()
+            },
+            modifier = Modifier.testTag("home_menu_wallpaper")
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Widgets",
+                    style = MaterialTheme.typography.bodyLargeEmphasized,
+                    color = scheme.onSurface
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_widgets),
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onWidgets()
+            },
+            modifier = Modifier.testTag("home_menu_widgets")
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Configuración de la pantalla principal",
+                    style = MaterialTheme.typography.bodyLargeEmphasized,
+                    color = scheme.onSurface
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sym_tune),
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onHomeSettings()
+            },
+            modifier = Modifier.testTag("home_menu_settings")
+        )
     }
 }

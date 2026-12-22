@@ -19,11 +19,14 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +60,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -712,8 +717,12 @@ fun HomeWidgetSection(
             val activeWidget = stack.activeWidget ?: return@forEach
             val activeIdx = stack.safeActiveIndex
             val isEditing = editingStackId == stack.id
-            val widthFraction = (stack.colSpan / 4f).coerceIn(0.5f, 1f)
-            val heightDp = (stack.rowSpan * 84).dp
+            var previewCols by remember(stack.id, stack.colSpan) { mutableIntStateOf(stack.colSpan.coerceIn(1, 4)) }
+            var previewRows by remember(stack.id, stack.rowSpan) { mutableIntStateOf(stack.rowSpan.coerceIn(1, 5)) }
+            val activeCols = if (isEditing) previewCols else stack.colSpan.coerceIn(1, 4)
+            val activeRows = if (isEditing) previewRows else stack.rowSpan.coerceIn(1, 5)
+            val widthFraction = (activeCols / 4f).coerceIn(0.25f, 1f)
+            val heightDp = (activeRows * 84).dp
             var lastDirection by remember(stack.id) { mutableIntStateOf(1) }
 
             BoxWithConstraints(
@@ -721,7 +730,9 @@ fun HomeWidgetSection(
                     .fillMaxWidth()
                     .animateContentSize(animationSpec = motion.defaultSpatialSpec())
             ) {
-                val targetWidthDp = (maxWidth.value * widthFraction).toInt().coerceAtLeast(140)
+                val cellWidthPx = with(LocalDensity.current) { (maxWidth / 4f).toPx().coerceAtLeast(1f) }
+                val cellHeightPx = with(LocalDensity.current) { 84.dp.toPx().coerceAtLeast(1f) }
+                val targetWidthDp = (maxWidth.value * widthFraction).toInt().coerceAtLeast(88)
                 val targetHeightDp = heightDp.value.toInt()
 
                 Column(
@@ -739,6 +750,24 @@ fun HomeWidgetSection(
                         )
                         .testTag("home_widget_stack_${stack.id}")
                 ) {
+                    ResizableWidgetFrame(
+                        stackId = stack.id,
+                        isEditing = isEditing,
+                        previewCols = activeCols,
+                        previewRows = activeRows,
+                        cellWidthPx = cellWidthPx,
+                        cellHeightPx = cellHeightPx,
+                        onPreviewChange = { cols, rows ->
+                            if (cols != previewCols || rows != previewRows) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                previewCols = cols
+                                previewRows = rows
+                            }
+                        },
+                        onCommitResize = { cols, rows ->
+                            onResizeStack(stack.id, cols, rows)
+                        }
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -905,6 +934,7 @@ fun HomeWidgetSection(
                             }
                         }
                     }
+                    }
 
                     // Long-press Expressive stack editor toolbar
                     AnimatedVisibility(
@@ -1043,6 +1073,155 @@ fun HomeWidgetSection(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive Expressive resize frame shown around a WidgetStack while in edit mode:
+ * - Primary accent border + live `cols × rows` pill badge.
+ * - Right drag handle adjusts column span (1..4) and bottom drag handle adjusts row span (1..5),
+ *   each reserving a 48dp accessible touch target via `minimumInteractiveComponentSize()`.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ResizableWidgetFrame(
+    stackId: String,
+    isEditing: Boolean,
+    previewCols: Int,
+    previewRows: Int,
+    cellWidthPx: Float,
+    cellHeightPx: Float,
+    onPreviewChange: (cols: Int, rows: Int) -> Unit,
+    onCommitResize: (cols: Int, rows: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    var dragAccumX by remember(stackId, isEditing) { mutableFloatStateOf(0f) }
+    var dragAccumY by remember(stackId, isEditing) { mutableFloatStateOf(0f) }
+    var startCols by remember(stackId, isEditing) { mutableIntStateOf(previewCols) }
+    var startRows by remember(stackId, isEditing) { mutableIntStateOf(previewRows) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isEditing) {
+                    Modifier
+                        .border(
+                            border = BorderStroke(2.dp, scheme.primary),
+                            shape = MaterialTheme.shapes.extraLarge
+                        )
+                        .testTag("widget_resize_frame_$stackId")
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        content()
+
+        if (isEditing) {
+            // Live cell dimensions pill badge
+            Surface(
+                shape = KromaPillShape,
+                color = scheme.primary,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(KromaSpacing.sm)
+                    .testTag("widget_resize_badge_$stackId")
+            ) {
+                Text(
+                    text = "$previewCols × $previewRows",
+                    style = MaterialTheme.typography.labelSmallEmphasized,
+                    color = scheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = KromaSpacing.sm, vertical = 2.dp)
+                )
+            }
+
+            // Right drag handle for horizontal width resize (1..4 cols)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .minimumInteractiveComponentSize()
+                    .pointerInput(stackId, cellWidthPx) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragAccumX = 0f
+                                startCols = previewCols
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccumX += dragAmount.x
+                                val deltaCols = (dragAccumX / cellWidthPx).toInt()
+                                val nextCols = (startCols + deltaCols).coerceIn(1, 4)
+                                onPreviewChange(nextCols, previewRows)
+                            },
+                            onDragEnd = {
+                                val deltaCols = (dragAccumX / cellWidthPx).toInt()
+                                val finalCols = (startCols + deltaCols).coerceIn(1, 4)
+                                onCommitResize(finalCols, previewRows)
+                                dragAccumX = 0f
+                            },
+                            onDragCancel = {
+                                onPreviewChange(startCols, previewRows)
+                                dragAccumX = 0f
+                            }
+                        )
+                    }
+                    .testTag("widget_resize_handle_right_$stackId")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 8.dp, height = 34.dp)
+                        .clip(KromaPillShape)
+                        .background(scheme.primary)
+                        .border(1.5.dp, scheme.onPrimary, KromaPillShape)
+                )
+            }
+
+            // Bottom drag handle for vertical height resize (1..5 rows)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .minimumInteractiveComponentSize()
+                    .pointerInput(stackId, cellHeightPx) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragAccumY = 0f
+                                startRows = previewRows
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccumY += dragAmount.y
+                                val deltaRows = (dragAccumY / cellHeightPx).toInt()
+                                val nextRows = (startRows + deltaRows).coerceIn(1, 5)
+                                onPreviewChange(previewCols, nextRows)
+                            },
+                            onDragEnd = {
+                                val deltaRows = (dragAccumY / cellHeightPx).toInt()
+                                val finalRows = (startRows + deltaRows).coerceIn(1, 5)
+                                onCommitResize(previewCols, finalRows)
+                                dragAccumY = 0f
+                            },
+                            onDragCancel = {
+                                onPreviewChange(previewCols, startRows)
+                                dragAccumY = 0f
+                            }
+                        )
+                    }
+                    .testTag("widget_resize_handle_bottom_$stackId")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 34.dp, height = 8.dp)
+                        .clip(KromaPillShape)
+                        .background(scheme.primary)
+                        .border(1.5.dp, scheme.onPrimary, KromaPillShape)
+                )
             }
         }
     }

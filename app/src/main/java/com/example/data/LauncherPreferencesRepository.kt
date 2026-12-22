@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppCategory
+import com.example.model.AppMaterialStyle
 import com.example.model.CategoryBarPosition
 import com.example.model.ClockStyle
 import com.example.model.CustomIconOverride
@@ -67,6 +68,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val WALLPAPER = stringPreferencesKey("wallpaper_preset")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
+        val MATERIAL_STYLE = stringPreferencesKey("material_style")
         val HOME_LAYOUT = stringPreferencesKey("home_layout_mode")
         val CLOCK_STYLE = stringPreferencesKey("clock_style")
         val SHOW_LIVE_LINE = booleanPreferencesKey("show_live_line")
@@ -127,6 +129,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         wallpaperPreset = enumOrDefault(prefs[Keys.WALLPAPER], WallpaperPreset.TERRACOTA_ART),
         customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
         glassStyle = enumOrDefault(prefs[Keys.GLASS_STYLE], GlassStyle.LIQUID),
+        materialStyle = enumOrDefault(prefs[Keys.MATERIAL_STYLE], AppMaterialStyle.FROSTED),
         homeLayoutMode = enumOrDefault(prefs[Keys.HOME_LAYOUT], HomeLayoutMode.GRID),
         clockStyle = enumOrDefault(prefs[Keys.CLOCK_STYLE], ClockStyle.EDITORIAL),
         showLiveLineOnHome = prefs[Keys.SHOW_LIVE_LINE] ?: true,
@@ -234,6 +237,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs.remove(Keys.CUSTOM_WALLPAPER_URI)
         }
         prefs[Keys.GLASS_STYLE] = updated.glassStyle.name
+        prefs[Keys.MATERIAL_STYLE] = updated.materialStyle.name
         prefs[Keys.HOME_LAYOUT] = updated.homeLayoutMode.name
         prefs[Keys.CLOCK_STYLE] = updated.clockStyle.name
         prefs[Keys.SHOW_LIVE_LINE] = updated.showLiveLineOnHome
@@ -449,6 +453,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                     put("wallpaperPreset", s.wallpaperPreset.name)
                     put("customWallpaperUri", s.customWallpaperUri ?: JSONObject.NULL)
                     put("glassStyle", s.glassStyle.name)
+                    put("materialStyle", s.materialStyle.name)
                     put("homeLayoutMode", s.homeLayoutMode.name)
                     put("clockStyle", s.clockStyle.name)
                     put("showLiveLineOnHome", s.showLiveLineOnHome)
@@ -509,6 +514,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                 wallpaperPreset = enumOrDefaultStatic(sObj.optString("wallpaperPreset"), WallpaperPreset.TERRACOTA_ART),
                 customWallpaperUri = sObj.optString("customWallpaperUri").takeIf { it.isNotBlank() && it != "null" },
                 glassStyle = enumOrDefaultStatic(sObj.optString("glassStyle"), GlassStyle.LIQUID),
+                materialStyle = enumOrDefaultStatic(sObj.optString("materialStyle"), AppMaterialStyle.FROSTED),
                 homeLayoutMode = enumOrDefaultStatic(sObj.optString("homeLayoutMode"), HomeLayoutMode.GRID),
                 clockStyle = enumOrDefaultStatic(sObj.optString("clockStyle"), ClockStyle.EDITORIAL),
                 showLiveLineOnHome = sObj.optBoolean("showLiveLineOnHome", true),

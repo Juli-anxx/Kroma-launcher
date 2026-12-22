@@ -46,13 +46,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AppIconRenderer
 import com.example.model.AppInfo
+import com.example.model.AppNotificationBadge
 import com.example.model.IconShapeStyle
 import com.example.ui.theme.KromaColorTokens
 import com.example.ui.theme.KromaSpacing
 import com.example.ui.theme.toComposeShape
 import com.example.ui.theme.toPressedShape
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 /**
@@ -180,6 +183,29 @@ fun NotificationCountBadge(
     }
 }
 
+@Composable
+private fun IsolatedIconBadgeOverlay(
+    packageName: String,
+    fallbackCount: Int,
+    badgesFlow: StateFlow<Map<String, AppNotificationBadge>>?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    val liveCount = if (badgesFlow != null) {
+        val badges by badgesFlow.collectAsStateWithLifecycle()
+        badges[packageName]?.count ?: fallbackCount
+    } else {
+        fallbackCount
+    }
+    if (liveCount > 0) {
+        NotificationCountBadge(
+            count = liveCount,
+            modifier = modifier.testTag("badge_$packageName")
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveAppIcon(
@@ -190,6 +216,8 @@ fun ExpressiveAppIcon(
     overWallpaper: Boolean = true,
     themedIcons: Boolean = false,
     notificationCount: Int = 0,
+    notificationBadgesFlow: StateFlow<Map<String, AppNotificationBadge>>? = null,
+    showNotificationBadges: Boolean = true,
     onClick: () -> Unit,
     onClickWithBounds: ((View, Rect) -> Unit)? = null,
     onDoubleClick: (() -> Unit)? = null,
@@ -267,14 +295,13 @@ fun ExpressiveAppIcon(
                         )
                     }
             )
-            if (notificationCount > 0) {
-                NotificationCountBadge(
-                    count = notificationCount,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .testTag("badge_${app.packageName}")
-                )
-            }
+            IsolatedIconBadgeOverlay(
+                packageName = app.packageName,
+                fallbackCount = notificationCount,
+                badgesFlow = notificationBadgesFlow,
+                enabled = showNotificationBadges,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
         }
 
         if (showLabel) {

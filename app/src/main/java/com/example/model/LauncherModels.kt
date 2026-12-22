@@ -3,6 +3,7 @@ package com.example.model
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import com.example.R
 
@@ -32,6 +33,7 @@ enum class AppCategory(
     }
 }
 
+@Immutable
 data class AppInfo(
     val packageName: String,
     val activityName: String,
@@ -50,6 +52,7 @@ data class AppInfo(
 /**
  * Discovered third-party Android icon pack (ADW / Nova / Lawnchair / Smart Launcher appfilter standard).
  */
+@Immutable
 data class InstalledIconPack(
     val packageName: String,
     val label: String,
@@ -59,6 +62,7 @@ data class InstalledIconPack(
 /**
  * Per-app custom icon override chosen from an installed icon pack or Photo Picker gallery image.
  */
+@Immutable
 data class CustomIconOverride(
     val sourceType: String, // "PACK" or "FILE"
     val value: String,      // drawable name (for PACK) or local file path (for FILE)
@@ -68,6 +72,7 @@ data class CustomIconOverride(
 /**
  * Persisted Android AppWidget placed inside a Kroma Home WidgetStack.
  */
+@Immutable
 data class PlacedWidget(
     val appWidgetId: Int,
     val providerPackage: String,
@@ -84,6 +89,7 @@ data class PlacedWidget(
  * Holds 1 or more real Android AppWidgets in the same grid slot, remembers which widget
  * is active (`activeIndex`), and optionally scopes visibility to a HomeProfile mode.
  */
+@Immutable
 data class WidgetStack(
     val id: String,
     val widgets: List<PlacedWidget>,
@@ -124,6 +130,7 @@ data class WidgetProviderGroup(
 /**
  * Notification preview data model for app badge display.
  */
+@Immutable
 data class NotificationPreview(
     val key: String,
     val title: String,
@@ -131,24 +138,28 @@ data class NotificationPreview(
     val postedAt: Long
 )
 
+@Immutable
 data class AppNotificationBadge(
     val packageName: String,
     val count: Int,
     val previews: List<NotificationPreview> = emptyList()
 )
 
+@Immutable
 data class ActiveCallState(
     val isActive: Boolean = false,
     val callerName: String? = null,
     val packageName: String? = null
 )
 
+@Immutable
 data class UpcomingCalendarEvent(
     val title: String,
     val startTimeMillis: Long,
     val formattedTime: String
 )
 
+@Immutable
 data class ContactSearchResult(
     val id: String,
     val displayName: String,
@@ -280,6 +291,7 @@ enum class HomeProfile(
     }
 }
 
+@Immutable
 data class LauncherFolder(
     val id: String,
     val name: String,
@@ -288,6 +300,7 @@ data class LauncherFolder(
     val isAutoNamed: Boolean = true
 )
 
+@Immutable
 data class QuickNote(
     val id: String,
     val text: String,
@@ -308,6 +321,19 @@ enum class GlassStyle(
     TONAL("Tonal", "Superficies tonales puras", 0f, 0.88f, 0.0f)
 }
 
+/**
+ * App-wide Material 3 Expressive surface material applied live to Dock, Drawer, Search,
+ * Isla Kroma, Smart Folders, and Settings cards.
+ */
+enum class AppMaterialStyle(
+    val label: String,
+    val subtitle: String
+) {
+    FROSTED("Frosted", "Blur profundo con tinte mate esmerilado"),
+    TRANSLUCID("Translucid", "Tinte translúcido ligero que insinúa el fondo"),
+    GLASS("Glass", "Cristal translúcido con borde luminoso y reflejo suave")
+}
+
 enum class DrawerSurfaceStyle(val label: String) {
     TRANSLUCENT("Translúcido"),
     SOLID("Sólido"),
@@ -325,12 +351,14 @@ enum class SearchPillIntensity(val label: String) {
     VIVID("Intenso")
 }
 
+@Immutable
 data class LauncherSettings(
     val palettePreset: PalettePreset = PalettePreset.TERRACOTA,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val wallpaperPreset: WallpaperPreset = WallpaperPreset.TERRACOTA_ART,
     val customWallpaperUri: String? = null,
     val glassStyle: GlassStyle = GlassStyle.LIQUID,
+    val materialStyle: AppMaterialStyle = AppMaterialStyle.FROSTED,
     val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.GRID,
     val clockStyle: ClockStyle = ClockStyle.EDITORIAL,
     val showLiveLineOnHome: Boolean = true,
@@ -368,6 +396,7 @@ data class LauncherSettings(
     val vaultPin: String = ""
 )
 
+@Immutable
 data class DevicePulse(
     val batteryPercent: Int = 85,
     val isCharging: Boolean = false,
@@ -383,6 +412,7 @@ data class DevicePulse(
  * Live media playback state for Isla Kroma.
  * Never fabricates generic placeholder copy — shows real metadata or icon+wave only.
  */
+@Immutable
 data class MediaIslandState(
     val isVisible: Boolean = false,
     val isPlaying: Boolean = false,
@@ -399,6 +429,7 @@ data class MediaIslandState(
     val hasTimeline: Boolean get() = durationMs > 0L
 }
 
+@Immutable
 data class QuickSystemAction(
     val id: String,
     val title: String,

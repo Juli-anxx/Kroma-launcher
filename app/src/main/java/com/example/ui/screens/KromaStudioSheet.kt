@@ -73,10 +73,10 @@ private enum class StudioSection(
     val firstItemIndex: Int
 ) {
     INICIO("Inicio", R.drawable.ic_sym_home_filled, "studio_tab_inicio", 0),
-    CAJON("Cajón", R.drawable.ic_sym_apps, "studio_tab_cajon", 5),
-    ISLA("Isla", R.drawable.ic_sym_music_note, "studio_tab_isla", 7),
-    GESTOS("Gestos y Modos", R.drawable.ic_sym_layers, "studio_tab_gestos", 9),
-    SISTEMA("Sistema", R.drawable.ic_sym_tune, "studio_tab_sistema", 12)
+    CAJON("Cajón", R.drawable.ic_sym_apps, "studio_tab_cajon", 6),
+    ISLA("Isla", R.drawable.ic_sym_music_note, "studio_tab_isla", 8),
+    GESTOS("Gestos y Modos", R.drawable.ic_sym_layers, "studio_tab_gestos", 10),
+    SISTEMA("Sistema", R.drawable.ic_sym_tune, "studio_tab_sistema", 13)
 }
 
 /**
@@ -262,6 +262,12 @@ fun KromaStudioOverlay(
                                         )
                                     }
                                     item {
+                                        MaterialSelectorSection(
+                                            selectedStyle = settings.materialStyle,
+                                            onSelectMaterialStyle = actions.onSelectMaterialStyle
+                                        )
+                                    }
+                                    item {
                                         ThemeAndClockSection(
                                             settings = settings,
                                             onSelectThemeMode = {
@@ -432,11 +438,11 @@ fun KromaStudioOverlay(
                         contentPadding = PaddingValues(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md),
                         verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
                     ) {
-                        // --- 1. INICIO (indices 0..4) ---
+                        // --- 1. INICIO (indices 0..5) ---
                         item(key = "header_inicio") {
                             StudioSectionHeader(
                                 title = "Inicio",
-                                subtitle = "Fondo, reloj editorial, buscador inferior e iconos",
+                                subtitle = "Fondo, material de superficies, reloj editorial, buscador e iconos",
                                 tag = "studio_section_inicio"
                             )
                         }
@@ -444,6 +450,12 @@ fun KromaStudioOverlay(
                             WallpaperCarouselSection(
                                 selectedPreset = settings.wallpaperPreset,
                                 onSelectWallpaper = handleWallpaperClick
+                            )
+                        }
+                        item(key = "material_selector") {
+                            MaterialSelectorSection(
+                                selectedStyle = settings.materialStyle,
+                                onSelectMaterialStyle = actions.onSelectMaterialStyle
                             )
                         }
                         item(key = "theme_clock") {

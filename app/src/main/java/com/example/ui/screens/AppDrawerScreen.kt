@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -74,14 +76,18 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppCategory
 import com.example.model.AppInfo
+import com.example.model.AppNotificationBadge
 import com.example.model.DrawerSurfaceStyle
 import com.example.model.LauncherSettings
 import com.example.ui.components.DrawerTranslucentBackdrop
 import com.example.ui.components.ExpressiveAppIcon
+import com.example.ui.components.KromaMaterialRole
+import com.example.ui.components.KromaMaterialSurface
 import com.example.ui.theme.AdaptiveFlexText
 import com.example.ui.theme.KromaPillShape
 import com.example.ui.theme.KromaSpacing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -106,12 +112,14 @@ fun AppDrawerScreen(
     selectedCategory: AppCategory,
     query: String,
     doubleTapShortcuts: Map<String, String>,
+    notificationBadgesFlow: StateFlow<Map<String, AppNotificationBadge>>? = null,
     drawerProgressProvider: () -> Float = { 1f },
     onSelectCategory: (AppCategory) -> Unit,
     onQueryChange: (String) -> Unit,
     onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
     onLaunchPackage: (String) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
+    onAddAppToHome: (AppInfo) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -120,6 +128,8 @@ fun AppDrawerScreen(
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val dragToHomeThresholdPx = remember(density) { with(density) { 48.dp.toPx() } }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
 
@@ -165,6 +175,7 @@ fun AppDrawerScreen(
             wallpaperPreset = settings.wallpaperPreset,
             customWallpaperUri = settings.customWallpaperUri,
             surfaceStyle = settings.drawerSurfaceStyle,
+            materialStyle = settings.materialStyle,
             progressProvider = drawerProgressProvider,
             modifier = Modifier
                 .fillMaxSize()
@@ -208,22 +219,20 @@ fun AppDrawerScreen(
                 )
             }
 
-            // Fixed pill search bar at the top
+            // Fixed pill search bar at the top styled with active KromaMaterialSurface
+            KromaMaterialSurface(
+                shape = KromaPillShape,
+                role = KromaMaterialRole.PILL,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = KromaSpacing.md)
+                    .testTag("drawer_search_pill")
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = KromaSpacing.md)
-                    .clip(KromaPillShape)
-                    .background(
-                        if (isTranslucentSurface) {
-                            scheme.surfaceContainerHigh.copy(alpha = 0.82f)
-                        } else {
-                            scheme.surfaceContainerHigh
-                        }
-                    )
                     .padding(start = KromaSpacing.md, end = KromaSpacing.xs)
-                    .testTag("drawer_search_pill")
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_sym_search),
@@ -277,6 +286,7 @@ fun AppDrawerScreen(
                         )
                     }
                 }
+            }
             }
 
             // Expressive FilterChip auto-category strip with Google Sans Flex adaptive weight
@@ -400,13 +410,9 @@ fun AppDrawerScreen(
                                     key = "drawer_time_suggestions",
                                     span = { GridItemSpan(maxLineSpan) }
                                 ) {
-                                    Surface(
+                                    KromaMaterialSurface(
                                         shape = MaterialTheme.shapes.extraLarge,
-                                        color = if (isTranslucentSurface) {
-                                            scheme.surfaceContainerLow.copy(alpha = 0.74f)
-                                        } else {
-                                            scheme.surfaceContainerLow
-                                        },
+                                        role = KromaMaterialRole.CARD,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(bottom = KromaSpacing.xs)
@@ -443,7 +449,29 @@ fun AppDrawerScreen(
                                                     val secondaryPkg = doubleTapShortcuts[app.packageName]
                                                     Box(
                                                         contentAlignment = Alignment.Center,
-                                                        modifier = Modifier.weight(1f)
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .pointerInput(app.packageName, dragToHomeThresholdPx) {
+                                                                var dragY = 0f
+                                                                var pinnedByDrag = false
+                                                                detectDragGesturesAfterLongPress(
+                                                                    onDragStart = {
+                                                                        dragY = 0f
+                                                                        pinnedByDrag = false
+                                                                    },
+                                                                    onDrag = { change, dragAmount ->
+                                                                        dragY += dragAmount.y
+                                                                        if (!pinnedByDrag && dragY < -dragToHomeThresholdPx) {
+                                                                            pinnedByDrag = true
+                                                                            change.consume()
+                                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                            onAddAppToHome(app)
+                                                                        }
+                                                                    },
+                                                                    onDragEnd = { dragY = 0f },
+                                                                    onDragCancel = { dragY = 0f }
+                                                                )
+                                                            }
                                                     ) {
                                                         ExpressiveAppIcon(
                                                             app = app,
@@ -452,7 +480,9 @@ fun AppDrawerScreen(
                                                             showLabel = true,
                                                             overWallpaper = false,
                                                             themedIcons = settings.themedIcons,
-                                                            notificationCount = if (settings.showNotificationBadges) app.notificationCount else 0,
+                                                            notificationCount = app.notificationCount,
+                                                            notificationBadgesFlow = notificationBadgesFlow,
+                                                            showNotificationBadges = settings.showNotificationBadges,
                                                             onClick = { onLaunchApp(app, null, null) },
                                                             onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
                                                             onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
@@ -468,19 +498,46 @@ fun AppDrawerScreen(
 
                             items(drawerApps, key = { it.componentKey }) { app ->
                                 val secondaryPkg = doubleTapShortcuts[app.packageName]
-                                ExpressiveAppIcon(
-                                    app = app,
-                                    iconShapeStyle = settings.iconShapeStyle,
-                                    iconSize = iconDp,
-                                    showLabel = true,
-                                    overWallpaper = false,
-                                    themedIcons = settings.themedIcons,
-                                    notificationCount = if (settings.showNotificationBadges) app.notificationCount else 0,
-                                    onClick = { onLaunchApp(app, null, null) },
-                                    onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
-                                    onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
-                                    onLongClick = { onLongPressApp(app) }
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.pointerInput(app.packageName, dragToHomeThresholdPx) {
+                                        var dragY = 0f
+                                        var pinnedByDrag = false
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                dragY = 0f
+                                                pinnedByDrag = false
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                dragY += dragAmount.y
+                                                if (!pinnedByDrag && dragY < -dragToHomeThresholdPx) {
+                                                    pinnedByDrag = true
+                                                    change.consume()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onAddAppToHome(app)
+                                                }
+                                            },
+                                            onDragEnd = { dragY = 0f },
+                                            onDragCancel = { dragY = 0f }
+                                        )
+                                    }
+                                ) {
+                                    ExpressiveAppIcon(
+                                        app = app,
+                                        iconShapeStyle = settings.iconShapeStyle,
+                                        iconSize = iconDp,
+                                        showLabel = true,
+                                        overWallpaper = false,
+                                        themedIcons = settings.themedIcons,
+                                        notificationCount = app.notificationCount,
+                                        notificationBadgesFlow = notificationBadgesFlow,
+                                        showNotificationBadges = settings.showNotificationBadges,
+                                        onClick = { onLaunchApp(app, null, null) },
+                                        onClickWithBounds = { view, rect -> onLaunchApp(app, view, rect) },
+                                        onDoubleClick = secondaryPkg?.let { pkg -> { onLaunchPackage(pkg) } },
+                                        onLongClick = { onLongPressApp(app) }
+                                    )
+                                }
                             }
                         }
 

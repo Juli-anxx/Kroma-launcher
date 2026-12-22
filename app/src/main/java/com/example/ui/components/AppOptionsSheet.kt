@@ -535,7 +535,7 @@ fun AppOptionsSheet(
                             )
                             ExpressiveSheetActionPill(
                                 iconRes = R.drawable.ic_sym_pin,
-                                label = if (isPinned) "Desfijar" else "Fijar",
+                                label = if (isPinned) "Quitar de Inicio" else "Añadir a Inicio",
                                 containerColor = scheme.secondaryContainer,
                                 contentColor = scheme.onSecondaryContainer,
                                 onClick = {

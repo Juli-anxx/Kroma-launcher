@@ -53,8 +53,12 @@ import com.example.model.AppInfo
 import com.example.model.ContactSearchResult
 import com.example.model.IconShapeStyle
 import com.example.model.QuickSystemAction
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import com.example.ui.components.AppIconArtwork
 import com.example.ui.components.ExpressiveAppIcon
+import com.example.ui.components.KromaMaterialRole
+import com.example.ui.components.KromaMaterialSurface
 import com.example.ui.theme.KromaPillShape
 import com.example.ui.theme.KromaSpacing
 import com.example.ui.theme.toComposeShape
@@ -135,7 +139,9 @@ fun UniversalSearchOverlay(
         }
     }
 
-    Box(
+    KromaMaterialSurface(
+        shape = RectangleShape,
+        role = KromaMaterialRole.OVERLAY,
         modifier = modifier
             .fillMaxSize()
             .semantics { isTraversalGroup = true }
@@ -143,6 +149,10 @@ fun UniversalSearchOverlay(
     ) {
         ExpandedFullScreenContainedSearchBar(
             state = searchBarState,
+            colors = SearchBarDefaults.colors(
+                containerColor = Color.Transparent,
+                dividerColor = scheme.outlineVariant.copy(alpha = 0.35f)
+            ),
             inputField = {
                 SearchBarDefaults.InputField(
                     query = query,

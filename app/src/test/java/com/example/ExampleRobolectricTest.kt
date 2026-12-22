@@ -33,11 +33,14 @@ import com.example.data.SmartFolderNamer
 import com.example.data.TimeOfDayIntelligence
 import com.example.model.AppCategory
 import com.example.model.AppInfo
+import com.example.model.AppMaterialStyle
 import com.example.model.ClockStyle
 import com.example.model.CustomIconOverride
+import com.example.model.DevicePulse
 import com.example.model.DrawerSurfaceStyle
 import com.example.model.HomeProfile
 import com.example.model.LauncherFolder
+import com.example.model.LauncherSettings
 import com.example.model.MediaIslandState
 import com.example.model.PlacedWidget
 import com.example.model.SearchBarPosition
@@ -45,7 +48,10 @@ import com.example.model.SearchPillIntensity
 import com.example.model.WidgetStack
 import com.example.ui.theme.GoogleSansFlexVariablePool
 import com.example.ui.theme.KromaTypography
+import com.example.viewmodel.LauncherViewModel
 import com.example.widget.KromaAppWidgetManager
+import android.app.Application
+import androidx.compose.ui.test.doubleClick
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -213,10 +219,10 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("search_back_button").performClick()
         composeRule.waitForIdle()
 
-        // Long-press empty Home opens ModalBottomSheet (Widgets, Fondo, Ajustes)
+        // Long-press empty Home opens Pixel-style floating menu (Fondo y estilo, Widgets, Configuración)
         composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home_customize_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("pixel_home_long_press_menu").assertIsDisplayed()
         composeRule.onNodeWithTag("home_menu_widgets").assertIsDisplayed()
         composeRule.onNodeWithTag("home_menu_wallpaper").assertIsDisplayed()
         composeRule.onNodeWithTag("home_menu_settings").assertIsDisplayed()
@@ -575,10 +581,8 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("edge_panel_close").performClick()
         composeRule.waitForIdle()
 
-        // Long-press empty Home -> open Modos overview sheet -> select Trabajo -> verify live line updates
-        composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home_menu_modes").assertIsDisplayed().performClick()
+        // Double-tap empty Home -> open Modos overview sheet -> select Trabajo -> verify live line updates
+        composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { doubleClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_overview_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("overview_mode_trabajo").performClick()
@@ -593,6 +597,11 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("search_quick_command_card").assertIsDisplayed()
         composeRule.onNodeWithTag("search_back_button").performClick()
         composeRule.waitForIdle()
+
+        // Restore default Casa profile so subsequent tests start clean
+        runBlocking {
+            LauncherPreferencesRepository(context).updateSettings { it.copy(activeProfile = HomeProfile.LIBRE) }
+        }
     }
 
     @Test
@@ -710,5 +719,116 @@ class ExampleRobolectricTest {
         assertNotEquals(KromaTypography.displayLarge.fontSize, KromaTypography.displayLargeEmphasized.fontSize)
         assertNotEquals(KromaTypography.labelLarge.fontWeight, KromaTypography.labelLargeEmphasized.fontWeight)
         assertEquals(KromaTypography.labelLarge.fontSize, KromaTypography.labelLargeEmphasized.fontSize)
+    }
+
+    @Test
+    fun `app-wide material selector switches Frosted Translucid Glass live, persists and round-trips backup`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = LauncherPreferencesRepository(context)
+
+        composeRule.waitForIdle()
+
+        // Open Settings via Pixel floating menu -> "Fondo de pantalla y estilo"
+        composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pixel_home_long_press_menu").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_menu_wallpaper").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_material_glass"))
+        composeRule.onNodeWithTag("studio_material_preview").assertIsDisplayed()
+
+        // Switch live to TRANSLUCID and then to GLASS via UI toggles
+        composeRule.onNodeWithTag("studio_material_translucid").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.launcherDataFlow.first().settings.materialStyle == AppMaterialStyle.TRANSLUCID }
+        }
+        assertEquals(
+            AppMaterialStyle.TRANSLUCID,
+            runBlocking { repo.launcherDataFlow.first().settings.materialStyle }
+        )
+
+        composeRule.onNodeWithTag("studio_material_glass").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.launcherDataFlow.first().settings.materialStyle == AppMaterialStyle.GLASS }
+        }
+
+        // Verify JSON backup/restore round-trips materialStyle cleanly
+        runBlocking {
+            assertEquals(AppMaterialStyle.GLASS, repo.launcherDataFlow.first().settings.materialStyle)
+            val backupJson = repo.exportBackupJson()
+            repo.updateSettings { it.copy(materialStyle = AppMaterialStyle.TRANSLUCID) }
+            assertEquals(AppMaterialStyle.TRANSLUCID, repo.launcherDataFlow.first().settings.materialStyle)
+            assertTrue(repo.importBackupJson(backupJson))
+            assertEquals(AppMaterialStyle.GLASS, repo.launcherDataFlow.first().settings.materialStyle)
+            // Reset clean default
+            repo.updateSettings { it.copy(materialStyle = AppMaterialStyle.FROSTED) }
+        }
+    }
+
+    @Test
+    fun `120hz decoupled flows, drawer-to-home pinning, and zero prohibited services are enforced`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = LauncherPreferencesRepository(app)
+
+        // Verify neither NotificationListenerService nor AccessibilityService is registered
+        val notifIntent = Intent("android.service.notification.NotificationListenerService").apply {
+            setPackage(app.packageName)
+        }
+        val accIntent = Intent("android.accessibilityservice.AccessibilityService").apply {
+            setPackage(app.packageName)
+        }
+        assertTrue(app.packageManager.queryIntentServices(notifIntent, 0).isEmpty())
+        assertTrue(app.packageManager.queryIntentServices(accIntent, 0).isEmpty())
+
+        // Verify decoupled high-frequency StateFlows on the hosted LauncherViewModel
+        composeRule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[LauncherViewModel::class.java]
+        assertNotNull(vm.devicePulse.value)
+        assertTrue(vm.notificationBadges.value.isEmpty())
+
+        // Verify drawer-to-home pinning adds without duplicates and persists
+        val demoApp = AppInfo(
+            packageName = "com.demo.drawerpin",
+            activityName = ".Main",
+            label = "DemoPin",
+            category = AppCategory.UTILITIES,
+            icon = null
+        )
+        composeRule.runOnIdle {
+            vm.addAppFromDrawerToHome(demoApp)
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runBlocking {
+                val data = repo.launcherDataFlow.first()
+                val activePins = data.profilePinnedPackages[data.settings.activeProfile] ?: data.pinnedPackages
+                "com.demo.drawerpin" in activePins
+            }
+        }
+        val pinsFirst = runBlocking {
+            val data = repo.launcherDataFlow.first()
+            data.profilePinnedPackages[data.settings.activeProfile] ?: data.pinnedPackages
+        }
+        assertEquals(1, pinsFirst.count { it == "com.demo.drawerpin" })
+
+        // Adding the same app again must not duplicate it
+        composeRule.runOnIdle {
+            vm.addAppFromDrawerToHome(demoApp)
+        }
+        composeRule.waitForIdle()
+        val dataAfterSecond = runBlocking { repo.launcherDataFlow.first() }
+        val pinsSecond = dataAfterSecond.profilePinnedPackages[dataAfterSecond.settings.activeProfile]
+            ?: dataAfterSecond.pinnedPackages
+        assertEquals(1, pinsSecond.count { it == "com.demo.drawerpin" })
+
+        // Clean up pinned test package
+        runBlocking {
+            val cleaned = pinsSecond.filterNot { it == "com.demo.drawerpin" }
+            repo.saveProfilePinnedPackages(dataAfterSecond.settings.activeProfile, cleaned)
+        }
     }
 }

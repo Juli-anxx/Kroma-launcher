@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +54,8 @@ import com.example.ui.components.EdgePanelHandle
 import com.example.ui.components.EdgePanelOverlay
 import com.example.ui.components.HomeCustomizeSheet
 import com.example.ui.components.HomeOverviewSheet
+import com.example.ui.components.KromaMaterialBackdropState
+import com.example.ui.components.LocalKromaMaterialBackdrop
 import com.example.ui.components.SmartFolderOverlay
 import com.example.ui.components.VaultLockOverlay
 import com.example.ui.components.WallpaperBackdrop
@@ -250,6 +253,19 @@ fun KromaLauncherRoot(
         state.isVaultPromptOpen ||
         state.isVaultSetupOpen
 
+    val materialBackdropState = remember(
+        state.settings.wallpaperPreset,
+        state.settings.customWallpaperUri,
+        state.settings.materialStyle
+    ) {
+        KromaMaterialBackdropState(
+            wallpaperPreset = state.settings.wallpaperPreset,
+            customWallpaperUri = state.settings.customWallpaperUri,
+            materialStyle = state.settings.materialStyle
+        )
+    }
+
+    CompositionLocalProvider(LocalKromaMaterialBackdrop provides materialBackdropState) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val drawerTravelPx = (screenHeightPx * 0.72f).coerceAtLeast(1f)
@@ -367,7 +383,8 @@ fun KromaLauncherRoot(
                 editingStackId = state.editingStackId,
                 widgetManager = viewModel.widgetManager,
                 doubleTapShortcuts = state.doubleTapShortcuts,
-                devicePulse = state.devicePulse,
+                devicePulseFlow = viewModel.devicePulse,
+                notificationBadgesFlow = viewModel.notificationBadges,
                 mediaState = state.mediaState,
                 upcomingEvent = state.upcomingEvent,
                 focusRunning = state.focusRunning,
@@ -385,6 +402,9 @@ fun KromaLauncherRoot(
                 onLongPressApp = viewModel::openAppOptions,
                 onOpenFolder = viewModel::openFolder,
                 onOpenHomeMenu = viewModel::openHomeMenu,
+                onOpenWallpaperAndStyle = { viewModel.openStudio(initialTab = 0) },
+                onOpenWidgets = { viewModel.openWidgetPicker(targetStackId = null) },
+                onOpenHomeSettings = { viewModel.openStudio(initialTab = 0) },
                 onDoubleTapHome = { viewModel.executeGesture(state.settings.doubleTapAction) },
                 onCycleMode = viewModel::cycleHomeProfile,
                 onOpenFocusSheet = viewModel::openFocusSheet,
@@ -436,6 +456,7 @@ fun KromaLauncherRoot(
                     selectedCategory = state.selectedCategory,
                     query = state.drawerQuery,
                     doubleTapShortcuts = state.doubleTapShortcuts,
+                    notificationBadgesFlow = viewModel.notificationBadges,
                     drawerProgressProvider = { drawerProgress.value },
                     onSelectCategory = viewModel::selectCategory,
                     onQueryChange = viewModel::updateDrawerQuery,
@@ -448,6 +469,7 @@ fun KromaLauncherRoot(
                         settleDrawerTo(0f)
                     },
                     onLongPressApp = viewModel::openAppOptions,
+                    onAddAppToHome = viewModel::addAppFromDrawerToHome,
                     onClose = { settleDrawerTo(0f) }
                 )
             }
@@ -510,13 +532,14 @@ fun KromaLauncherRoot(
                 animationSpec = motionScheme.fastSpatialSpec()
             )
         ) {
+            val edgePulse by viewModel.devicePulse.collectAsStateWithLifecycle()
             EdgePanelOverlay(
                 side = state.settings.edgePanelSide,
                 edgeApps = state.edgePanelApps,
                 allApps = state.allApps.filter { it.packageName !in state.hiddenPackages },
                 clipboardHistory = state.clipboardHistory,
                 activeProfile = state.settings.activeProfile,
-                torchOn = state.devicePulse.torchOn,
+                torchOn = edgePulse.torchOn,
                 iconShapeStyle = state.settings.iconShapeStyle,
                 themedIcons = state.settings.themedIcons,
                 onLaunchApp = { app, view, rect -> viewModel.launchApp(app, view, rect) },
@@ -543,8 +566,9 @@ fun KromaLauncherRoot(
                 animationSpec = motionScheme.defaultSpatialSpec()
             )
         ) {
+            val focusPulse by viewModel.devicePulse.collectAsStateWithLifecycle()
             FocusHubScreen(
-                devicePulse = state.devicePulse,
+                devicePulse = focusPulse,
                 quickNotes = state.quickNotes,
                 focusDurationMinutes = state.focusDurationMinutes,
                 focusRemainingSeconds = state.focusRemainingSeconds,
@@ -635,6 +659,7 @@ fun KromaLauncherRoot(
                     onSelectProfile = viewModel::applyHomeProfile,
                     onSetAutoProfileByTime = viewModel::setAutoProfileByTime,
                     onSelectThemeMode = viewModel::setThemeMode,
+                    onSelectMaterialStyle = viewModel::setMaterialStyle,
                     onSelectWallpaper = viewModel::setWallpaper,
                     onPickCustomWallpaperUri = viewModel::setCustomWallpaperUri,
                     onSelectClockStyle = viewModel::setClockStyle,
@@ -786,5 +811,6 @@ fun KromaLauncherRoot(
                 .navigationBarsPadding()
                 .padding(bottom = KromaSpacing.lg, start = KromaSpacing.md, end = KromaSpacing.md)
         )
+    }
     }
 }

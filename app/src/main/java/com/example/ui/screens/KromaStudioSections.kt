@@ -47,7 +47,18 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.R
+import com.example.model.AppMaterialStyle
 import com.example.model.ClockStyle
 import com.example.model.DrawerSortMode
 import com.example.model.DrawerSurfaceStyle
@@ -61,6 +72,10 @@ import com.example.model.SearchBarPosition
 import com.example.model.SearchPillIntensity
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
+import com.example.ui.components.KromaMaterialRole
+import com.example.ui.components.KromaMaterialSurface
+import com.example.ui.components.LocalKromaMaterialBackdrop
+import com.example.ui.components.WallpaperImageLayer
 import com.example.ui.theme.AdaptiveFlexText
 import com.example.ui.theme.KromaPillShape
 import com.example.ui.theme.KromaShapes
@@ -81,6 +96,7 @@ data class KromaStudioActions(
     val onSelectProfile: (HomeProfile) -> Unit = {},
     val onSetAutoProfileByTime: (Boolean) -> Unit = {},
     val onSelectThemeMode: (ThemeMode) -> Unit,
+    val onSelectMaterialStyle: (AppMaterialStyle) -> Unit = {},
     val onSelectWallpaper: (WallpaperPreset) -> Unit,
     val onPickCustomWallpaperUri: (String) -> Unit,
     val onSelectClockStyle: (ClockStyle) -> Unit = {},
@@ -151,9 +167,9 @@ internal fun SettingsSectionCard(
     content: @Composable () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    KromaMaterialSurface(
         shape = KromaShapes.extraLarge,
-        color = scheme.surfaceContainerLow,
+        role = KromaMaterialRole.CARD,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -177,6 +193,153 @@ internal fun SettingsSectionCard(
                 }
             }
             content()
+        }
+    }
+}
+
+/**
+ * Interactive App-Wide Material Selector (FROSTED / TRANSLUCID / GLASS):
+ * - Tap any connected option OR swipe horizontally across the live preview/controls to melt
+ *   continuously between Frosted, Translucid, and Glass with MaterialTheme.motionScheme.
+ * - Live wallpaper preview behind the card demonstrates blur, dynamic tint, border sheen,
+ *   and automatic text/icon contrast immediately.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MaterialSelectorSection(
+    selectedStyle: AppMaterialStyle,
+    onSelectMaterialStyle: (AppMaterialStyle) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val backdrop = LocalKromaMaterialBackdrop.current
+    val haptic = LocalHapticFeedback.current
+    val styles = AppMaterialStyle.entries
+
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPosition by remember(selectedStyle) { mutableFloatStateOf(selectedStyle.ordinal.toFloat()) }
+    var dragWidthPx by remember { mutableFloatStateOf(1f) }
+
+    val previewStyle = if (isScrubbing) {
+        styles[scrubPosition.roundToInt().coerceIn(0, styles.lastIndex)]
+    } else {
+        selectedStyle
+    }
+
+    SettingsSectionCard(
+        title = "Material de superficies",
+        subtitle = "Aplica a dock, cajón, buscador, Isla, carpetas y tarjetas. Toca o desliza."
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("studio_material_selector")
+        ) {
+            // Live interactive preview over the active wallpaper (supports horizontal swipe scrubbing)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .onSizeChanged { dragWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(selectedStyle, dragWidthPx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                isScrubbing = true
+                                scrubPosition = selectedStyle.ordinal.toFloat()
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                val prevSnap = scrubPosition.roundToInt()
+                                val deltaSlots = (dragAmount / (dragWidthPx * 0.42f))
+                                scrubPosition = (scrubPosition + deltaSlots).coerceIn(0f, styles.lastIndex.toFloat())
+                                val nextSnap = scrubPosition.roundToInt()
+                                if (nextSnap != prevSnap) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragEnd = {
+                                val target = styles[scrubPosition.roundToInt().coerceIn(0, styles.lastIndex)]
+                                isScrubbing = false
+                                if (target != selectedStyle) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectMaterialStyle(target)
+                                }
+                            },
+                            onDragCancel = {
+                                isScrubbing = false
+                                scrubPosition = selectedStyle.ordinal.toFloat()
+                            }
+                        )
+                    }
+                    .testTag("studio_material_preview")
+            ) {
+                WallpaperImageLayer(
+                    wallpaperPreset = backdrop.wallpaperPreset,
+                    customWallpaperUri = backdrop.customWallpaperUri,
+                    modifier = Modifier.fillMaxSize()
+                )
+                KromaMaterialSurface(
+                    shape = KromaPillShape,
+                    role = KromaMaterialRole.PILL,
+                    materialStyle = previewStyle,
+                    continuousPosition = if (isScrubbing) scrubPosition else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KromaSpacing.md)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(KromaSpacing.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = KromaSpacing.md, vertical = KromaSpacing.sm)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(KromaPillShape)
+                                .background(scheme.primaryContainer)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sym_layers),
+                                contentDescription = null,
+                                tint = scheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            AdaptiveFlexText(
+                                text = previewStyle.label,
+                                active = true,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.onSurface,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = previewStyle.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            ExpressiveConnectedToggleRow(
+                options = styles,
+                selected = previewStyle,
+                labelOf = { it.label },
+                tagOf = { "studio_material_${it.name.lowercase()}" },
+                onSelect = { style ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectMaterialStyle(style)
+                }
+            )
         }
     }
 }
@@ -208,6 +371,7 @@ internal fun <T> ExpressiveConnectedToggleRow(
                 checked = isSelected,
                 onCheckedChange = { onSelect(option) },
                 shapes = shapes,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 colors = ToggleButtonDefaults.colors(
                     containerColor = scheme.surfaceContainerHigh,
                     contentColor = scheme.onSurfaceVariant,

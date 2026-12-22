@@ -21,6 +21,8 @@ import com.example.data.SmartFolderNamer
 import com.example.data.TimeOfDayIntelligence
 import com.example.model.AppCategory
 import com.example.model.AppInfo
+import com.example.model.AppMaterialStyle
+import com.example.model.AppNotificationBadge
 import com.example.model.CategoryBarPosition
 import com.example.model.ClockStyle
 import com.example.model.ContactSearchResult
@@ -144,6 +146,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    // Decoupled high-frequency flows so 120Hz Home/Drawer grids skip full-tree recompositions
+    private val _notificationBadges = MutableStateFlow<Map<String, AppNotificationBadge>>(emptyMap())
+    val notificationBadges: StateFlow<Map<String, AppNotificationBadge>> = _notificationBadges.asStateFlow()
+
+    private val _devicePulse = MutableStateFlow(DevicePulse())
+    val devicePulse: StateFlow<DevicePulse> = _devicePulse.asStateFlow()
 
     private val _navEvents = MutableSharedFlow<LauncherNavEvent>(extraBufferCapacity = 4)
     val navEvents: SharedFlow<LauncherNavEvent> = _navEvents.asSharedFlow()
@@ -400,7 +409,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val pulse = withContext(Dispatchers.IO) {
                     telemetry.readDevicePulse(torchEnabled)
                 }
-                _uiState.update { it.copy(devicePulse = pulse) }
+                _devicePulse.value = pulse
                 refreshUpcomingCalendarEvent()
                 delay(15_000L)
             }
@@ -829,6 +838,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (added) "${app.label} fijada en ${activeProfile.label}"
                 else "${app.label} quitada de ${activeProfile.label}"
             )
+        }
+    }
+
+    /**
+     * Pins an app directly from the App Drawer onto the Home screen without duplicates
+     * and smoothly returns to the Home screen.
+     */
+    fun addAppFromDrawerToHome(app: AppInfo) {
+        viewModelScope.launch {
+            val activeProfile = _uiState.value.settings.activeProfile
+            val current = _uiState.value.pinnedPackages.toMutableList()
+            if (app.packageName in current) {
+                showMessage("${app.label} ya está en la pantalla principal")
+                _navEvents.tryEmit(LauncherNavEvent.NavigateToPage(1))
+                return@launch
+            }
+            if (current.size >= 12) {
+                showMessage("Máximo 12 apps en Inicio")
+                return@launch
+            }
+            current.add(app.packageName)
+            prefsRepo.saveProfilePinnedPackages(activeProfile, current)
+            _navEvents.tryEmit(LauncherNavEvent.NavigateToPage(1))
+            showMessage("${app.label} añadida a Inicio")
         }
     }
 
@@ -1474,6 +1507,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setThemeMode(mode: ThemeMode) = updateSettings { it.copy(themeMode = mode) }
+    fun setMaterialStyle(style: AppMaterialStyle) = updateSettings { it.copy(materialStyle = style) }
     fun setWallpaper(preset: WallpaperPreset) = updateSettings { current ->
         val syncedPalette = when (preset) {
             WallpaperPreset.TERRACOTA_ART -> PalettePreset.TERRACOTA
@@ -1543,7 +1577,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val next = !torchEnabled
             val actual = withContext(Dispatchers.IO) { telemetry.setTorchEnabled(next) }
             torchEnabled = actual
-            _uiState.update { it.copy(devicePulse = it.devicePulse.copy(torchOn = actual)) }
+            _devicePulse.update { it.copy(torchOn = actual) }
             showMessage(if (actual) "Linterna encendida" else if (next) "Flash no disponible en este dispositivo" else "Linterna apagada")
         }
     }
