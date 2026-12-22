@@ -1,11 +1,17 @@
 package com.example.ui.components
 
 import android.appwidget.AppWidgetHostView
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -47,6 +53,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,11 +78,13 @@ import com.example.model.HomeProfile
 import com.example.model.WidgetProviderGroup
 import com.example.model.WidgetProviderItem
 import com.example.model.WidgetStack
+import com.example.ui.theme.AdaptiveFlexText
 import com.example.ui.theme.KromaNestedCardShape
 import com.example.ui.theme.KromaPillShape
 import com.example.ui.theme.KromaSpacing
 import com.example.ui.theme.KromaTopSheetShape
 import com.example.widget.KromaAppWidgetManager
+import kotlin.math.abs
 
 /**
  * Long-press empty Home wallpaper menu (ModalBottomSheet + SegmentedListItem):
@@ -275,9 +284,10 @@ fun HomeOverviewSheet(
                                 )
                             }
                             Column {
-                                Text(
+                                AdaptiveFlexText(
                                     text = profile.label,
-                                    style = MaterialTheme.typography.titleSmallEmphasized,
+                                    active = selected,
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
                                     maxLines = 1
                                 )
@@ -787,7 +797,25 @@ fun HomeWidgetSection(
                         ) { hostedWidget ->
                             AndroidView(
                                 factory = { ctx ->
-                                    val container = FrameLayout(ctx)
+                                    val container = KromaWidgetStackContainer(ctx).apply {
+                                        canSwipeVertically = stack.widgets.size > 1
+                                        onLongPressDetected = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onSetEditingStack(if (editingStackId == stack.id) null else stack.id)
+                                        }
+                                        onVerticalSwipeDetected = { dir ->
+                                            if (stack.widgets.size > 1) {
+                                                lastDirection = dir
+                                                val targetIdx = if (dir > 0) {
+                                                    (stack.safeActiveIndex + 1) % stack.widgets.size
+                                                } else {
+                                                    (stack.safeActiveIndex - 1 + stack.widgets.size) % stack.widgets.size
+                                                }
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSelectStackWidgetIndex(stack.id, targetIdx)
+                                            }
+                                        }
+                                    }
                                     val hostView = widgetManager.createHostView(
                                         hostContext = ctx,
                                         placedWidget = hostedWidget,
@@ -807,6 +835,23 @@ fun HomeWidgetSection(
                                     container
                                 },
                                 update = { container ->
+                                    container.canSwipeVertically = stack.widgets.size > 1
+                                    container.onLongPressDetected = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onSetEditingStack(if (editingStackId == stack.id) null else stack.id)
+                                    }
+                                    container.onVerticalSwipeDetected = { dir ->
+                                        if (stack.widgets.size > 1) {
+                                            lastDirection = dir
+                                            val targetIdx = if (dir > 0) {
+                                                (stack.safeActiveIndex + 1) % stack.widgets.size
+                                            } else {
+                                                (stack.safeActiveIndex - 1 + stack.widgets.size) % stack.widgets.size
+                                            }
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectStackWidgetIndex(stack.id, targetIdx)
+                                        }
+                                    }
                                     val child = container.getChildAt(0) as? AppWidgetHostView
                                     if (child != null) {
                                         widgetManager.applyWidgetSize(child, targetWidthDp, targetHeightDp)
@@ -822,32 +867,34 @@ fun HomeWidgetSection(
                         if (stack.widgets.size > 1) {
                             Surface(
                                 shape = KromaPillShape,
-                                color = scheme.surfaceContainer.copy(alpha = 0.72f),
+                                color = scheme.surfaceContainer.copy(alpha = 0.78f),
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .padding(end = KromaSpacing.xs)
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        lastDirection = 1
+                                        val nextIdx = (activeIdx + 1) % stack.widgets.size
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectStackWidgetIndex(stack.id, nextIdx)
+                                    }
                                     .testTag("widget_stack_dots_${stack.id}")
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .clickable {
-                                            lastDirection = 1
-                                            val nextIdx = (activeIdx + 1) % stack.widgets.size
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onSelectStackWidgetIndex(stack.id, nextIdx)
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
                                 ) {
                                     stack.widgets.forEachIndexed { dotIdx, _ ->
                                         val isCurrent = dotIdx == activeIdx
+                                        val dotHeight by animateDpAsState(
+                                            targetValue = if (isCurrent) 16.dp else 6.dp,
+                                            animationSpec = motion.fastSpatialSpec(),
+                                            label = "stack_dot_height_${stack.id}_$dotIdx"
+                                        )
                                         Box(
                                             modifier = Modifier
-                                                .size(
-                                                    width = 6.dp,
-                                                    height = if (isCurrent) 14.dp else 6.dp
-                                                )
+                                                .size(width = 6.dp, height = dotHeight)
                                                 .clip(KromaPillShape)
                                                 .background(
                                                     if (isCurrent) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.45f)
@@ -886,6 +933,20 @@ fun HomeWidgetSection(
                                     .fillMaxWidth()
                                     .padding(horizontal = KromaSpacing.xs, vertical = KromaSpacing.xs)
                             ) {
+                                if (stack.widgets.size > 1) {
+                                    Surface(
+                                        shape = KromaPillShape,
+                                        color = scheme.secondaryContainer,
+                                        modifier = Modifier.testTag("stack_counter_${stack.id}")
+                                    ) {
+                                        Text(
+                                            text = "${activeIdx + 1}/${stack.widgets.size}",
+                                            style = MaterialTheme.typography.labelSmallEmphasized,
+                                            color = scheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                                 FilledTonalIconButton(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -984,5 +1045,117 @@ fun HomeWidgetSection(
                 }
             }
         }
+    }
+}
+
+/**
+ * Custom FrameLayout wrapper for live Android AppWidgetHostViews so that:
+ * - Normal taps pass untouched to the hosted widget.
+ * - Vertical swipes (when stack has >1 widget) are intercepted cleanly to switch stacked widgets.
+ * - Long-presses anywhere on the widget reliably open the stack editor without being swallowed
+ *   by the child AppWidgetHostView.
+ */
+private class KromaWidgetStackContainer(context: Context) : FrameLayout(context) {
+    var canSwipeVertically: Boolean = false
+    var onLongPressDetected: (() -> Unit)? = null
+    var onVerticalSwipeDetected: ((direction: Int) -> Unit)? = null
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var downX = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    private var interceptedVertical = false
+    private var longPressTriggered = false
+
+    private val longPressRunnable = Runnable {
+        if (!interceptedVertical) {
+            longPressTriggered = true
+            onLongPressDetected?.invoke()
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+    }
+
+    private fun cancelLongPressTimer() {
+        mainHandler.removeCallbacks(longPressRunnable)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                lastY = ev.y
+                interceptedVertical = false
+                longPressTriggered = false
+                cancelLongPressTimer()
+                mainHandler.postDelayed(longPressRunnable, longPressTimeoutMs)
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                    cancelLongPressTimer()
+                }
+                if (canSwipeVertically && abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.15f) {
+                    interceptedVertical = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+                if (longPressTriggered) {
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                cancelLongPressTimer()
+                if (longPressTriggered) {
+                    longPressTriggered = false
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                lastY = event.y
+            }
+
+            MotionEvent.ACTION_UP -> {
+                cancelLongPressTimer()
+                if (interceptedVertical) {
+                    val totalDy = event.y - downY
+                    if (totalDy < -touchSlop * 1.5f) {
+                        onVerticalSwipeDetected?.invoke(1)
+                    } else if (totalDy > touchSlop * 1.5f) {
+                        onVerticalSwipeDetected?.invoke(-1)
+                    }
+                    interceptedVertical = false
+                    return true
+                }
+                if (longPressTriggered) {
+                    longPressTriggered = false
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                cancelLongPressTimer()
+                interceptedVertical = false
+                longPressTriggered = false
+            }
+        }
+        return interceptedVertical || longPressTriggered || super.onTouchEvent(event)
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelLongPressTimer()
+        super.onDetachedFromWindow()
     }
 }

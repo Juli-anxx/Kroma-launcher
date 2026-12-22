@@ -308,6 +308,23 @@ enum class GlassStyle(
     TONAL("Tonal", "Superficies tonales puras", 0f, 0.88f, 0.0f)
 }
 
+enum class DrawerSurfaceStyle(val label: String) {
+    TRANSLUCENT("Translúcido"),
+    SOLID("Sólido"),
+    AUTO("Automático")
+}
+
+enum class SearchBarPosition(val label: String) {
+    BELOW_DOCK("Debajo del dock"),
+    ABOVE_DOCK("Encima del dock")
+}
+
+enum class SearchPillIntensity(val label: String) {
+    SUBTLE("Suave"),
+    BALANCED("Equilibrado"),
+    VIVID("Intenso")
+}
+
 data class LauncherSettings(
     val palettePreset: PalettePreset = PalettePreset.TERRACOTA,
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -316,12 +333,16 @@ data class LauncherSettings(
     val glassStyle: GlassStyle = GlassStyle.LIQUID,
     val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.GRID,
     val clockStyle: ClockStyle = ClockStyle.EDITORIAL,
+    val showLiveLineOnHome: Boolean = true,
     val iconShapeStyle: IconShapeStyle = IconShapeStyle.SQUIRCLE,
     val iconScale: Float = 1.0f,
     val showHomeLabels: Boolean = true,
     val themedIcons: Boolean = false,
     val iconPackPackage: String? = null,
     val showNotificationBadges: Boolean = true,
+    val drawerSurfaceStyle: DrawerSurfaceStyle = DrawerSurfaceStyle.AUTO,
+    val showDrawerSuggestions: Boolean = true,
+    val showDrawerCategories: Boolean = true,
     val categoryBarPosition: CategoryBarPosition = CategoryBarPosition.RIGHT,
     val drawerSortMode: DrawerSortMode = DrawerSortMode.ALPHABETICAL,
     val swipeDownAction: GestureAction = GestureAction.OPEN_SEARCH,
@@ -330,6 +351,13 @@ data class LauncherSettings(
     val pinchAction: GestureAction = GestureAction.OPEN_OVERVIEW,
     val dockSwipeCyclesMode: Boolean = true,
     val showSearchPillOnHome: Boolean = true,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.BELOW_DOCK,
+    val searchPillIntensity: SearchPillIntensity = SearchPillIntensity.BALANCED,
+    val islandEnabled: Boolean = true,
+    val islandShowMedia: Boolean = true,
+    val islandShowFocus: Boolean = true,
+    val islandShowCalendar: Boolean = true,
+    val islandShowChargingAndTorch: Boolean = true,
     val showSmartStack: Boolean = false,
     val oneHandedMode: Boolean = false,
     val edgePanelEnabled: Boolean = true,

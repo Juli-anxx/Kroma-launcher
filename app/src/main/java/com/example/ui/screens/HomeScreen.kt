@@ -77,16 +77,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppInfo
+import com.example.model.ClockStyle
 import com.example.model.DevicePulse
 import com.example.model.HomeProfile
 import com.example.model.LauncherFolder
 import com.example.model.LauncherSettings
 import com.example.model.MediaIslandState
+import com.example.model.SearchBarPosition
 import com.example.model.UpcomingCalendarEvent
 import com.example.model.WidgetStack
 import com.example.ui.components.ExpressiveAppIcon
 import com.example.ui.components.FrostedPillContainer
 import com.example.ui.components.HomeWidgetSection
+import com.example.ui.components.MatteGradientPillContainer
 import com.example.ui.components.SmartFolderTile
 import com.example.ui.theme.KromaColorTokens
 import com.example.ui.theme.KromaPillShape
@@ -146,6 +149,8 @@ fun HomeScreen(
     onDoubleTapHome: () -> Unit = {},
     onCycleMode: (Int) -> Unit = {},
     onOpenFocusSheet: () -> Unit,
+    onOpenSearchFromBottom: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     onSetEditingStack: (String?) -> Unit = {},
     onSelectStackWidgetIndex: (String, Int) -> Unit = { _, _ -> },
     onAddWidgetToStack: (String) -> Unit = {},
@@ -168,11 +173,17 @@ fun HomeScreen(
     val isEventImminent = upcomingEvent != null &&
         (upcomingEvent.startTimeMillis - nowMillis) in -60_000L..(45 * 60_000L)
 
-    val hasLiveActivity = focusRunning ||
-        mediaState.isVisible ||
-        isEventImminent ||
-        devicePulse.isCharging ||
-        devicePulse.torchOn
+    val effectiveFocusLive = settings.islandEnabled && settings.islandShowFocus && focusRunning
+    val effectiveMediaLive = settings.islandEnabled && settings.islandShowMedia && mediaState.isVisible
+    val effectiveEventLive = settings.islandEnabled && settings.islandShowCalendar && isEventImminent
+    val effectiveChargingLive = settings.islandEnabled && settings.islandShowChargingAndTorch && devicePulse.isCharging
+    val effectiveTorchLive = settings.islandEnabled && settings.islandShowChargingAndTorch && devicePulse.torchOn
+
+    val hasLiveActivity = effectiveFocusLive ||
+        effectiveMediaLive ||
+        effectiveEventLive ||
+        effectiveChargingLive ||
+        effectiveTorchLive
 
     val dockSlidePx = with(density) { 128.dp.toPx() }
     val allAppsByPkg = remember(allApps) { allApps.associateBy { it.packageName } }
@@ -238,11 +249,14 @@ fun HomeScreen(
                 LiveKromaCapsule(
                     visible = hasLiveActivity,
                     settings = settings,
-                    focusRunning = focusRunning,
+                    focusRunning = effectiveFocusLive,
                     focusRemainingSeconds = focusRemainingSeconds,
-                    mediaState = mediaState,
-                    imminentEvent = if (isEventImminent) upcomingEvent else null,
-                    devicePulse = devicePulse,
+                    mediaState = if (effectiveMediaLive) mediaState else MediaIslandState(),
+                    imminentEvent = if (effectiveEventLive) upcomingEvent else null,
+                    devicePulse = devicePulse.copy(
+                        isCharging = effectiveChargingLive,
+                        torchOn = effectiveTorchLive
+                    ),
                     onToggleFocusTimer = onToggleFocusTimer,
                     onToggleTorch = onToggleTorch,
                     onMediaPlayPause = onMediaPlayPause,
@@ -257,6 +271,8 @@ fun HomeScreen(
             // Editorial Google Sans Flex wide clock + date + single live line (zero boxes)
             EditorialClock(
                 nowMillis = nowMillis,
+                clockStyle = settings.clockStyle,
+                showLiveLine = settings.showLiveLineOnHome,
                 devicePulse = devicePulse,
                 activeProfile = settings.activeProfile,
                 upcomingEvent = upcomingEvent,
@@ -376,8 +392,34 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(KromaSpacing.lg))
             }
 
-            // Floating Expressive HorizontalFloatingToolbar dock with localized blur,
-            // smoothly translating down as the App Drawer rises + horizontal swipe to cycle modes
+            // Bottom thumb-reachable area: Floating Expressive Dock + Matte Gradient Bottom Search Pill
+            val bottomFadeModifier = Modifier.graphicsLayer {
+                val p = drawerProgressProvider()
+                translationY = p * dockSlidePx
+                alpha = (1f - p * 1.3f).coerceIn(0f, 1f)
+            }
+
+            val showBottomSearchAboveDock = settings.showSearchPillOnHome &&
+                settings.searchBarPosition == SearchBarPosition.ABOVE_DOCK
+            val showBottomSearchBelowDock = settings.showSearchPillOnHome &&
+                settings.searchBarPosition == SearchBarPosition.BELOW_DOCK
+
+            if (showBottomSearchAboveDock) {
+                BottomSearchPill(
+                    settings = settings,
+                    onOpenSearch = onOpenSearchFromBottom,
+                    onOpenDrawer = onOpenDrawer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KromaSpacing.lg)
+                        .then(bottomFadeModifier)
+                        .semantics { traversalIndex = 4f }
+                )
+                if (dockApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(KromaSpacing.sm))
+                }
+            }
+
             if (dockApps.isNotEmpty()) {
                 FloatingExpressiveDock(
                     apps = dockApps.take(4),
@@ -390,12 +432,24 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = KromaSpacing.lg)
-                        .graphicsLayer {
-                            val p = drawerProgressProvider()
-                            translationY = p * dockSlidePx
-                            alpha = (1f - p * 1.3f).coerceIn(0f, 1f)
-                        }
-                        .semantics { traversalIndex = 4f }
+                        .then(bottomFadeModifier)
+                        .semantics { traversalIndex = 5f }
+                )
+            }
+
+            if (showBottomSearchBelowDock) {
+                if (dockApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(KromaSpacing.sm))
+                }
+                BottomSearchPill(
+                    settings = settings,
+                    onOpenSearch = onOpenSearchFromBottom,
+                    onOpenDrawer = onOpenDrawer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KromaSpacing.lg)
+                        .then(bottomFadeModifier)
+                        .semantics { traversalIndex = 6f }
                 )
             }
         }
@@ -406,6 +460,8 @@ fun HomeScreen(
 @Composable
 private fun EditorialClock(
     nowMillis: Long,
+    clockStyle: ClockStyle,
+    showLiveLine: Boolean,
     devicePulse: DevicePulse,
     activeProfile: HomeProfile,
     upcomingEvent: UpcomingCalendarEvent?,
@@ -448,16 +504,90 @@ private fun EditorialClock(
         }
     }
 
+    val scheme = MaterialTheme.colorScheme
+    val hoursText = remember(nowMillis) {
+        SimpleDateFormat("HH", localeEs).format(Date(nowMillis))
+    }
+    val minutesText = remember(nowMillis) {
+        SimpleDateFormat("mm", localeEs).format(Date(nowMillis))
+    }
+
+    val horizontalAlign = when (clockStyle) {
+        ClockStyle.EDITORIAL -> Alignment.Start
+        ClockStyle.PILL_DUAL -> Alignment.CenterHorizontally
+        ClockStyle.ORGANIC_BLOB -> Alignment.Start
+    }
+
     Column(
-        horizontalAlignment = Alignment.Start,
+        horizontalAlignment = horizontalAlign,
         modifier = modifier.testTag("home_editorial_clock")
     ) {
-        Text(
-            text = timeText,
-            style = MaterialTheme.typography.displayLargeEmphasized.copy(shadow = textShadow),
-            color = KromaColorTokens.OnWallpaperPrimary,
-            maxLines = 1
-        )
+        when (clockStyle) {
+            ClockStyle.EDITORIAL -> {
+                Text(
+                    text = timeText,
+                    style = MaterialTheme.typography.displayLargeEmphasized.copy(shadow = textShadow),
+                    color = KromaColorTokens.OnWallpaperPrimary,
+                    maxLines = 1
+                )
+            }
+
+            ClockStyle.PILL_DUAL -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
+                ) {
+                    Text(
+                        text = hoursText,
+                        style = MaterialTheme.typography.displayLargeEmphasized.copy(shadow = textShadow),
+                        color = KromaColorTokens.OnWallpaperPrimary,
+                        maxLines = 1
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(6.dp)
+                            .height(28.dp)
+                            .clip(KromaPillShape)
+                            .background(scheme.primaryContainer.copy(alpha = 0.92f))
+                    )
+                    Text(
+                        text = minutesText,
+                        style = MaterialTheme.typography.displayLarge.copy(shadow = textShadow),
+                        color = KromaColorTokens.OnWallpaperPrimary.copy(alpha = 0.92f),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            ClockStyle.ORGANIC_BLOB -> {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
+                ) {
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.displayMediumEmphasized.copy(shadow = textShadow),
+                        color = KromaColorTokens.OnWallpaperPrimary,
+                        maxLines = 1
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .clip(KromaPillShape)
+                            .background(scheme.primaryContainer.copy(alpha = 0.85f))
+                            .padding(horizontal = KromaSpacing.sm, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = activeProfile.label,
+                            style = MaterialTheme.typography.labelSmallEmphasized,
+                            color = scheme.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(KromaSpacing.xs))
         Text(
             text = dateText,
@@ -466,39 +596,41 @@ private fun EditorialClock(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(KromaSpacing.xs),
-            modifier = Modifier
-                .then(
-                    if (upcomingEvent != null) {
-                        Modifier.clickable(onClick = onOpenCalendar)
-                    } else {
-                        Modifier
-                    }
+        if (showLiveLine) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(KromaSpacing.xs),
+                modifier = Modifier
+                    .then(
+                        if (upcomingEvent != null) {
+                            Modifier.clickable(onClick = onOpenCalendar)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .testTag("home_live_line")
+            ) {
+                Icon(
+                    painter = painterResource(
+                        when {
+                            upcomingEvent != null -> R.drawable.ic_sym_calendar_today
+                            devicePulse.isCharging -> R.drawable.ic_sym_battery_charging
+                            else -> activeProfile.iconRes
+                        }
+                    ),
+                    contentDescription = null,
+                    tint = KromaColorTokens.OnWallpaperSecondary,
+                    modifier = Modifier.size(14.dp)
                 )
-                .testTag("home_live_line")
-        ) {
-            Icon(
-                painter = painterResource(
-                    when {
-                        upcomingEvent != null -> R.drawable.ic_sym_calendar_today
-                        devicePulse.isCharging -> R.drawable.ic_sym_battery_charging
-                        else -> activeProfile.iconRes
-                    }
-                ),
-                contentDescription = null,
-                tint = KromaColorTokens.OnWallpaperSecondary,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = liveParts.joinToString(" · "),
-                style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
-                color = KromaColorTokens.OnWallpaperSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                Text(
+                    text = liveParts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
+                    color = KromaColorTokens.OnWallpaperSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1222,6 +1354,89 @@ private fun FloatingExpressiveDock(
                             onLongClick = { onLongPressApp(app) }
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Thumb-reachable Bottom Search Pill:
+ * - Matte translucent multi-stop gradient pulling dynamic tones from MaterialTheme.colorScheme.
+ * - Tapping morphs smoothly from the bottom into Universal Search.
+ * - Includes an accessible 48dp quick-drawer action button on the trailing end.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BottomSearchPill(
+    settings: LauncherSettings,
+    onOpenSearch: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+    ) {
+        MatteGradientPillContainer(
+            wallpaperPreset = settings.wallpaperPreset,
+            customWallpaperUri = settings.customWallpaperUri,
+            intensity = settings.searchPillIntensity,
+            shape = KromaPillShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenSearch()
+                }
+                .testTag("home_bottom_search_pill")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = KromaSpacing.md, end = KromaSpacing.xs)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(KromaPillShape)
+                        .background(scheme.primaryContainer.copy(alpha = 0.85f))
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_search),
+                        contentDescription = stringResource(R.string.cd_open_search),
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.search_placeholder),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface.copy(alpha = 0.86f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenDrawer()
+                    },
+                    modifier = Modifier.testTag("home_search_pill_drawer_button")
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sym_apps),
+                        contentDescription = stringResource(R.string.cd_open_drawer),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }

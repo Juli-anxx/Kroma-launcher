@@ -33,12 +33,18 @@ import com.example.data.SmartFolderNamer
 import com.example.data.TimeOfDayIntelligence
 import com.example.model.AppCategory
 import com.example.model.AppInfo
+import com.example.model.ClockStyle
 import com.example.model.CustomIconOverride
+import com.example.model.DrawerSurfaceStyle
 import com.example.model.HomeProfile
 import com.example.model.LauncherFolder
 import com.example.model.MediaIslandState
 import com.example.model.PlacedWidget
+import com.example.model.SearchBarPosition
+import com.example.model.SearchPillIntensity
 import com.example.model.WidgetStack
+import com.example.ui.theme.GoogleSansFlexVariablePool
+import com.example.ui.theme.KromaTypography
 import com.example.widget.KromaAppWidgetManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -237,10 +243,7 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("studio_default_launcher_button"))
         composeRule.onNodeWithTag("studio_default_launcher_button").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("studio_list")
-            .performScrollToNode(hasTestTag("studio_advanced_toggle"))
-        composeRule.onNodeWithTag("studio_advanced_toggle").performClick()
-        composeRule.waitForIdle()
+        // Jump straight to Centro de Enfoque in the Isla section
         composeRule.onNodeWithTag("studio_list")
             .performScrollToNode(hasTestTag("studio_open_focus_button"))
         composeRule.onNodeWithTag("studio_open_focus_button").performClick()
@@ -590,5 +593,122 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("search_quick_command_card").assertIsDisplayed()
         composeRule.onNodeWithTag("search_back_button").performClick()
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `bottom search pill morphs into universal search and opens translucent app drawer`() {
+        composeRule.waitForIdle()
+
+        // Thumb-reachable Bottom Search Pill is displayed on Home by default
+        composeRule.onNodeWithTag("home_bottom_search_pill").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("universal_search_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("search_back_button").performClick()
+        composeRule.waitForIdle()
+
+        // Quick-drawer trailing button on the bottom search pill opens the translucent App Drawer
+        composeRule.onNodeWithTag("home_search_pill_drawer_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("app_drawer_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("drawer_translucent_backdrop").assertIsDisplayed()
+        composeRule.onNodeWithTag("drawer_close_handle").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `five settings sections render live and persist drawer, search pill, clock and island options`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = LauncherPreferencesRepository(context)
+
+        composeRule.waitForIdle()
+
+        // Open Settings via long-press Home menu
+        composeRule.onNodeWithTag("home_empty_canvas").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_menu_settings").performClick()
+        composeRule.waitForIdle()
+
+        // Verify 5-section pill strip and all 5 sections exist in studio_list
+        composeRule.onNodeWithTag("studio_section_tabs").assertIsDisplayed()
+        composeRule.onNodeWithTag("studio_section_inicio").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_search_pos_above_dock"))
+        composeRule.onNodeWithTag("studio_search_pos_above_dock").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_search_intensity_vivid"))
+        composeRule.onNodeWithTag("studio_search_intensity_vivid").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_section_cajon"))
+        composeRule.onNodeWithTag("studio_section_cajon").assertIsDisplayed()
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_drawer_surface_solid"))
+        composeRule.onNodeWithTag("studio_drawer_surface_solid").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_section_isla"))
+        composeRule.onNodeWithTag("studio_section_isla").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_section_gestos"))
+        composeRule.onNodeWithTag("studio_section_gestos").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("studio_list")
+            .performScrollToNode(hasTestTag("studio_section_sistema"))
+        composeRule.onNodeWithTag("studio_section_sistema").assertIsDisplayed()
+
+        // Verify live changes persisted in DataStore and survive JSON backup round-trip
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            val s = runBlocking { repo.launcherDataFlow.first().settings }
+            s.searchBarPosition == SearchBarPosition.ABOVE_DOCK &&
+                s.searchPillIntensity == SearchPillIntensity.VIVID &&
+                s.drawerSurfaceStyle == DrawerSurfaceStyle.SOLID
+        }
+        val saved = repo.launcherDataFlow.first().settings
+        assertEquals(SearchBarPosition.ABOVE_DOCK, saved.searchBarPosition)
+        assertEquals(SearchPillIntensity.VIVID, saved.searchPillIntensity)
+        assertEquals(DrawerSurfaceStyle.SOLID, saved.drawerSurfaceStyle)
+
+        val backupJson = repo.exportBackupJson()
+        repo.updateSettings {
+            it.copy(
+                searchBarPosition = SearchBarPosition.BELOW_DOCK,
+                searchPillIntensity = SearchPillIntensity.BALANCED,
+                drawerSurfaceStyle = DrawerSurfaceStyle.TRANSLUCENT,
+                clockStyle = ClockStyle.EDITORIAL
+            )
+        }
+        assertTrue(repo.importBackupJson(backupJson))
+        val restored = repo.launcherDataFlow.first().settings
+        assertEquals(SearchBarPosition.ABOVE_DOCK, restored.searchBarPosition)
+        assertEquals(SearchPillIntensity.VIVID, restored.searchPillIntensity)
+        assertEquals(DrawerSurfaceStyle.SOLID, restored.drawerSurfaceStyle)
+
+        // Reset clean defaults
+        repo.updateSettings {
+            it.copy(
+                searchBarPosition = SearchBarPosition.BELOW_DOCK,
+                searchPillIntensity = SearchPillIntensity.BALANCED,
+                drawerSurfaceStyle = DrawerSurfaceStyle.TRANSLUCENT
+            )
+        }
+    }
+
+    @Test
+    fun `google sans flex variable pool provides distinct weight families and dual base-emphasized scales`() {
+        val regularFamily = GoogleSansFlexVariablePool.familyForAnimatedWeight(440f)
+        val midFamily = GoogleSansFlexVariablePool.familyForAnimatedWeight(580f)
+        val boldFamily = GoogleSansFlexVariablePool.familyForAnimatedWeight(720f)
+        assertNotEquals("Variable pool must return distinct FontFamily for active vs inactive weight", regularFamily, boldFamily)
+        assertNotEquals("Intermediate weight step must animate smoothly", regularFamily, midFamily)
+
+        // Base and Emphasized scales must remain distinct
+        assertNotEquals(KromaTypography.displayLarge.fontSize, KromaTypography.displayLargeEmphasized.fontSize)
+        assertNotEquals(KromaTypography.labelLarge.fontWeight, KromaTypography.labelLargeEmphasized.fontWeight)
+        assertEquals(KromaTypography.labelLarge.fontSize, KromaTypography.labelLargeEmphasized.fontSize)
     }
 }

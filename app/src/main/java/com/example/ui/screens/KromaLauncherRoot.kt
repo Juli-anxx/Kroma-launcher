@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -387,6 +388,8 @@ fun KromaLauncherRoot(
                 onDoubleTapHome = { viewModel.executeGesture(state.settings.doubleTapAction) },
                 onCycleMode = viewModel::cycleHomeProfile,
                 onOpenFocusSheet = viewModel::openFocusSheet,
+                onOpenSearchFromBottom = { viewModel.openSearch(fromBottom = true) },
+                onOpenDrawer = { settleDrawerTo(1f) },
                 onSetEditingStack = viewModel::setEditingStack,
                 onSelectStackWidgetIndex = viewModel::selectStackWidgetIndex,
                 onAddWidgetToStack = { stackId -> viewModel.openWidgetPicker(targetStackId = stackId) },
@@ -412,7 +415,7 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Finger-tracking App Drawer Layer
+        // Finger-tracking Translucent App Drawer Layer
         if (drawerProgress.value > 0.002f) {
             Box(
                 modifier = Modifier
@@ -433,6 +436,7 @@ fun KromaLauncherRoot(
                     selectedCategory = state.selectedCategory,
                     query = state.drawerQuery,
                     doubleTapShortcuts = state.doubleTapShortcuts,
+                    drawerProgressProvider = { drawerProgress.value },
                     onSelectCategory = viewModel::selectCategory,
                     onQueryChange = viewModel::updateDrawerQuery,
                     onLaunchApp = { app, view, rect ->
@@ -555,17 +559,30 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Universal Search
+        // Universal Search — morphs smoothly from bottom pill when opened from bottom, or from top on swipe-down
+        val searchOrigin = if (state.searchOpenedFromBottom) {
+            TransformOrigin(0.5f, 0.92f)
+        } else {
+            TransformOrigin(0.5f, 0.08f)
+        }
         AnimatedVisibility(
             visible = state.isSearchOpen,
-            enter = slideInVertically(
-                initialOffsetY = { -it / 4 },
+            enter = scaleIn(
+                initialScale = if (state.searchOpenedFromBottom) 0.86f else 0.92f,
+                transformOrigin = searchOrigin,
                 animationSpec = motionScheme.defaultSpatialSpec()
-            ),
-            exit = slideOutVertically(
-                targetOffsetY = { -it / 4 },
+            ) + slideInVertically(
+                initialOffsetY = { if (state.searchOpenedFromBottom) it / 5 else -it / 4 },
+                animationSpec = motionScheme.defaultSpatialSpec()
+            ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = scaleOut(
+                targetScale = if (state.searchOpenedFromBottom) 0.86f else 0.92f,
+                transformOrigin = searchOrigin,
                 animationSpec = motionScheme.fastSpatialSpec()
-            )
+            ) + slideOutVertically(
+                targetOffsetY = { if (state.searchOpenedFromBottom) it / 5 else -it / 4 },
+                animationSpec = motionScheme.fastSpatialSpec()
+            ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
         ) {
             UniversalSearchOverlay(
                 query = state.searchQuery,
@@ -592,7 +609,7 @@ fun KromaLauncherRoot(
             )
         }
 
-        // Kroma Expressive Settings
+        // Kroma Expressive Five-Section Settings
         AnimatedVisibility(
             visible = state.isStudioOpen,
             enter = slideInVertically(
@@ -609,37 +626,55 @@ fun KromaLauncherRoot(
                 installedIconPacks = state.installedIconPacks,
                 hasCalendarPermission = state.hasCalendarPermission,
                 initialTab = state.studioInitialTab,
-                onClose = viewModel::closeStudio,
-                onSetDefaultLauncher = viewModel::openDefaultHomeSettings,
-                onRequestCalendarPermission = {
-                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                },
-                onSelectProfile = viewModel::applyHomeProfile,
-                onSetAutoProfileByTime = viewModel::setAutoProfileByTime,
-                onSelectThemeMode = viewModel::setThemeMode,
-                onSelectWallpaper = viewModel::setWallpaper,
-                onPickCustomWallpaperUri = viewModel::setCustomWallpaperUri,
-                onSelectIconShape = viewModel::setIconShape,
-                onSelectIconPack = viewModel::setIconPack,
-                onSetIconScale = viewModel::setIconScale,
-                onSetShowHomeLabels = viewModel::setShowHomeLabels,
-                onSetThemedIcons = viewModel::setThemedIcons,
-                onSetEdgePanelEnabled = viewModel::setEdgePanelEnabled,
-                onSetEdgePanelSide = viewModel::setEdgePanelSide,
-                onSetSwipeDownAction = viewModel::setSwipeDownAction,
-                onSetDoubleTapAction = viewModel::setDoubleTapAction,
-                onSetDockSwipeCyclesMode = viewModel::setDockSwipeCyclesMode,
-                onExportBackup = {
-                    exportBackupLauncher.launch("kroma_backup.json")
-                },
-                onImportBackup = {
-                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                },
-                onOpenVaultPinSetup = viewModel::openVaultPinSetup,
-                onOpenFocusSheet = {
-                    viewModel.closeStudio()
-                    viewModel.openFocusSheet()
-                }
+                actions = KromaStudioActions(
+                    onClose = viewModel::closeStudio,
+                    onSetDefaultLauncher = viewModel::openDefaultHomeSettings,
+                    onRequestCalendarPermission = {
+                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                    onSelectProfile = viewModel::applyHomeProfile,
+                    onSetAutoProfileByTime = viewModel::setAutoProfileByTime,
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onSelectWallpaper = viewModel::setWallpaper,
+                    onPickCustomWallpaperUri = viewModel::setCustomWallpaperUri,
+                    onSelectClockStyle = viewModel::setClockStyle,
+                    onSetShowLiveLineOnHome = viewModel::setShowLiveLineOnHome,
+                    onSetShowSearchPillOnHome = viewModel::setShowSearchPillOnHome,
+                    onSelectSearchBarPosition = viewModel::setSearchBarPosition,
+                    onSelectSearchPillIntensity = viewModel::setSearchPillIntensity,
+                    onSelectIconShape = viewModel::setIconShape,
+                    onSelectIconPack = viewModel::setIconPack,
+                    onSetIconScale = viewModel::setIconScale,
+                    onSetShowHomeLabels = viewModel::setShowHomeLabels,
+                    onSetThemedIcons = viewModel::setThemedIcons,
+                    onSelectDrawerSurfaceStyle = viewModel::setDrawerSurfaceStyle,
+                    onSelectDrawerSortMode = viewModel::setDrawerSortMode,
+                    onSetShowDrawerSuggestions = viewModel::setShowDrawerSuggestions,
+                    onSetShowDrawerCategories = viewModel::setShowDrawerCategories,
+                    onSetShowAlphabetIndex = viewModel::setShowAlphabetIndex,
+                    onSetIslandEnabled = viewModel::setIslandEnabled,
+                    onSetIslandShowMedia = viewModel::setIslandShowMedia,
+                    onSetIslandShowFocus = viewModel::setIslandShowFocus,
+                    onSetIslandShowCalendar = viewModel::setIslandShowCalendar,
+                    onSetIslandShowChargingAndTorch = viewModel::setIslandShowChargingAndTorch,
+                    onSetEdgePanelEnabled = viewModel::setEdgePanelEnabled,
+                    onSetEdgePanelSide = viewModel::setEdgePanelSide,
+                    onSetSwipeDownAction = viewModel::setSwipeDownAction,
+                    onSetDoubleTapAction = viewModel::setDoubleTapAction,
+                    onSetPinchAction = viewModel::setPinchAction,
+                    onSetDockSwipeCyclesMode = viewModel::setDockSwipeCyclesMode,
+                    onExportBackup = {
+                        exportBackupLauncher.launch("kroma_backup.json")
+                    },
+                    onImportBackup = {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onOpenVaultPinSetup = viewModel::openVaultPinSetup,
+                    onOpenFocusSheet = {
+                        viewModel.closeStudio()
+                        viewModel.openFocusSheet()
+                    }
+                )
             )
         }
 
@@ -649,7 +684,7 @@ fun KromaLauncherRoot(
                 activeProfile = state.settings.activeProfile,
                 onOpenWidgets = { viewModel.openWidgetPicker(targetStackId = null) },
                 onOpenWallpaper = { viewModel.openStudio(initialTab = 0) },
-                onOpenSettings = { viewModel.openStudio(initialTab = 1) },
+                onOpenSettings = { viewModel.openStudio(initialTab = 0) },
                 onOpenOverview = viewModel::openOverview,
                 onDismiss = viewModel::closeHomeMenu
             )

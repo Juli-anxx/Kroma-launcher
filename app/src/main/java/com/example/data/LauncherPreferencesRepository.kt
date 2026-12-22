@@ -14,6 +14,7 @@ import com.example.model.CategoryBarPosition
 import com.example.model.ClockStyle
 import com.example.model.CustomIconOverride
 import com.example.model.DrawerSortMode
+import com.example.model.DrawerSurfaceStyle
 import com.example.model.EdgePanelSide
 import com.example.model.GestureAction
 import com.example.model.GlassStyle
@@ -25,6 +26,8 @@ import com.example.model.LauncherSettings
 import com.example.model.PalettePreset
 import com.example.model.PlacedWidget
 import com.example.model.QuickNote
+import com.example.model.SearchBarPosition
+import com.example.model.SearchPillIntensity
 import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
 import com.example.model.WidgetStack
@@ -66,12 +69,16 @@ class LauncherPreferencesRepository(private val context: Context) {
         val GLASS_STYLE = stringPreferencesKey("glass_style")
         val HOME_LAYOUT = stringPreferencesKey("home_layout_mode")
         val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val SHOW_LIVE_LINE = booleanPreferencesKey("show_live_line")
         val ICON_SHAPE = stringPreferencesKey("icon_shape_style")
         val ICON_SCALE = floatPreferencesKey("icon_scale")
         val SHOW_HOME_LABELS = booleanPreferencesKey("show_home_labels")
         val THEMED_ICONS = booleanPreferencesKey("themed_icons")
         val ICON_PACK_PACKAGE = stringPreferencesKey("icon_pack_package")
         val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
+        val DRAWER_SURFACE_STYLE = stringPreferencesKey("drawer_surface_style")
+        val SHOW_DRAWER_SUGGESTIONS = booleanPreferencesKey("show_drawer_suggestions")
+        val SHOW_DRAWER_CATEGORIES = booleanPreferencesKey("show_drawer_categories")
         val CATEGORY_BAR_POS = stringPreferencesKey("category_bar_pos")
         val DRAWER_SORT = stringPreferencesKey("drawer_sort")
         val SWIPE_DOWN = stringPreferencesKey("gesture_swipe_down")
@@ -80,6 +87,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         val PINCH_ACTION = stringPreferencesKey("gesture_pinch")
         val DOCK_SWIPE_MODE = booleanPreferencesKey("dock_swipe_mode")
         val SHOW_SEARCH_PILL = booleanPreferencesKey("show_search_pill")
+        val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
+        val SEARCH_PILL_INTENSITY = stringPreferencesKey("search_pill_intensity")
+        val ISLAND_ENABLED = booleanPreferencesKey("island_enabled")
+        val ISLAND_SHOW_MEDIA = booleanPreferencesKey("island_show_media")
+        val ISLAND_SHOW_FOCUS = booleanPreferencesKey("island_show_focus")
+        val ISLAND_SHOW_CALENDAR = booleanPreferencesKey("island_show_calendar")
+        val ISLAND_SHOW_CHARGING_TORCH = booleanPreferencesKey("island_show_charging_torch")
 
         val SHOW_SMART_STACK = booleanPreferencesKey("show_smart_stack")
         val ONE_HANDED_MODE = booleanPreferencesKey("one_handed_mode")
@@ -115,12 +129,16 @@ class LauncherPreferencesRepository(private val context: Context) {
         glassStyle = enumOrDefault(prefs[Keys.GLASS_STYLE], GlassStyle.LIQUID),
         homeLayoutMode = enumOrDefault(prefs[Keys.HOME_LAYOUT], HomeLayoutMode.GRID),
         clockStyle = enumOrDefault(prefs[Keys.CLOCK_STYLE], ClockStyle.EDITORIAL),
+        showLiveLineOnHome = prefs[Keys.SHOW_LIVE_LINE] ?: true,
         iconShapeStyle = enumOrDefault(prefs[Keys.ICON_SHAPE], IconShapeStyle.SQUIRCLE),
         iconScale = (prefs[Keys.ICON_SCALE] ?: 1.0f).coerceIn(0.85f, 1.2f),
         showHomeLabels = prefs[Keys.SHOW_HOME_LABELS] ?: true,
         themedIcons = prefs[Keys.THEMED_ICONS] ?: false,
         iconPackPackage = prefs[Keys.ICON_PACK_PACKAGE],
         showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
+        drawerSurfaceStyle = enumOrDefault(prefs[Keys.DRAWER_SURFACE_STYLE], DrawerSurfaceStyle.AUTO),
+        showDrawerSuggestions = prefs[Keys.SHOW_DRAWER_SUGGESTIONS] ?: true,
+        showDrawerCategories = prefs[Keys.SHOW_DRAWER_CATEGORIES] ?: true,
         categoryBarPosition = enumOrDefault(prefs[Keys.CATEGORY_BAR_POS], CategoryBarPosition.RIGHT),
         drawerSortMode = enumOrDefault(prefs[Keys.DRAWER_SORT], DrawerSortMode.ALPHABETICAL),
         swipeDownAction = enumOrDefault(prefs[Keys.SWIPE_DOWN], GestureAction.OPEN_SEARCH).let {
@@ -141,6 +159,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         pinchAction = enumOrDefault(prefs[Keys.PINCH_ACTION], GestureAction.OPEN_OVERVIEW),
         dockSwipeCyclesMode = prefs[Keys.DOCK_SWIPE_MODE] ?: true,
         showSearchPillOnHome = prefs[Keys.SHOW_SEARCH_PILL] ?: true,
+        searchBarPosition = enumOrDefault(prefs[Keys.SEARCH_BAR_POSITION], SearchBarPosition.BELOW_DOCK),
+        searchPillIntensity = enumOrDefault(prefs[Keys.SEARCH_PILL_INTENSITY], SearchPillIntensity.BALANCED),
+        islandEnabled = prefs[Keys.ISLAND_ENABLED] ?: true,
+        islandShowMedia = prefs[Keys.ISLAND_SHOW_MEDIA] ?: true,
+        islandShowFocus = prefs[Keys.ISLAND_SHOW_FOCUS] ?: true,
+        islandShowCalendar = prefs[Keys.ISLAND_SHOW_CALENDAR] ?: true,
+        islandShowChargingAndTorch = prefs[Keys.ISLAND_SHOW_CHARGING_TORCH] ?: true,
         showSmartStack = prefs[Keys.SHOW_SMART_STACK] ?: false,
         oneHandedMode = prefs[Keys.ONE_HANDED_MODE] ?: false,
         edgePanelEnabled = prefs[Keys.EDGE_PANEL_ENABLED] ?: true,
@@ -211,6 +236,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         prefs[Keys.GLASS_STYLE] = updated.glassStyle.name
         prefs[Keys.HOME_LAYOUT] = updated.homeLayoutMode.name
         prefs[Keys.CLOCK_STYLE] = updated.clockStyle.name
+        prefs[Keys.SHOW_LIVE_LINE] = updated.showLiveLineOnHome
         prefs[Keys.ICON_SHAPE] = updated.iconShapeStyle.name
         prefs[Keys.ICON_SCALE] = updated.iconScale
         prefs[Keys.SHOW_HOME_LABELS] = updated.showHomeLabels
@@ -221,6 +247,9 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs.remove(Keys.ICON_PACK_PACKAGE)
         }
         prefs[Keys.SHOW_NOTIFICATION_BADGES] = updated.showNotificationBadges
+        prefs[Keys.DRAWER_SURFACE_STYLE] = updated.drawerSurfaceStyle.name
+        prefs[Keys.SHOW_DRAWER_SUGGESTIONS] = updated.showDrawerSuggestions
+        prefs[Keys.SHOW_DRAWER_CATEGORIES] = updated.showDrawerCategories
         prefs[Keys.CATEGORY_BAR_POS] = updated.categoryBarPosition.name
         prefs[Keys.DRAWER_SORT] = updated.drawerSortMode.name
         prefs[Keys.SWIPE_DOWN] = updated.swipeDownAction.name
@@ -229,6 +258,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         prefs[Keys.PINCH_ACTION] = updated.pinchAction.name
         prefs[Keys.DOCK_SWIPE_MODE] = updated.dockSwipeCyclesMode
         prefs[Keys.SHOW_SEARCH_PILL] = updated.showSearchPillOnHome
+        prefs[Keys.SEARCH_BAR_POSITION] = updated.searchBarPosition.name
+        prefs[Keys.SEARCH_PILL_INTENSITY] = updated.searchPillIntensity.name
+        prefs[Keys.ISLAND_ENABLED] = updated.islandEnabled
+        prefs[Keys.ISLAND_SHOW_MEDIA] = updated.islandShowMedia
+        prefs[Keys.ISLAND_SHOW_FOCUS] = updated.islandShowFocus
+        prefs[Keys.ISLAND_SHOW_CALENDAR] = updated.islandShowCalendar
+        prefs[Keys.ISLAND_SHOW_CHARGING_TORCH] = updated.islandShowChargingAndTorch
         prefs[Keys.SHOW_SMART_STACK] = updated.showSmartStack
         prefs[Keys.ONE_HANDED_MODE] = updated.oneHandedMode
         prefs[Keys.EDGE_PANEL_ENABLED] = updated.edgePanelEnabled
@@ -415,18 +451,30 @@ class LauncherPreferencesRepository(private val context: Context) {
                     put("glassStyle", s.glassStyle.name)
                     put("homeLayoutMode", s.homeLayoutMode.name)
                     put("clockStyle", s.clockStyle.name)
+                    put("showLiveLineOnHome", s.showLiveLineOnHome)
                     put("iconShapeStyle", s.iconShapeStyle.name)
                     put("iconScale", s.iconScale.toDouble())
                     put("showHomeLabels", s.showHomeLabels)
                     put("themedIcons", s.themedIcons)
                     put("iconPackPackage", s.iconPackPackage ?: JSONObject.NULL)
                     put("showNotificationBadges", s.showNotificationBadges)
+                    put("drawerSurfaceStyle", s.drawerSurfaceStyle.name)
+                    put("showDrawerSuggestions", s.showDrawerSuggestions)
+                    put("showDrawerCategories", s.showDrawerCategories)
                     put("drawerSortMode", s.drawerSortMode.name)
                     put("swipeDownAction", s.swipeDownAction.name)
                     put("swipeUpAction", s.swipeUpAction.name)
                     put("doubleTapAction", s.doubleTapAction.name)
                     put("pinchAction", s.pinchAction.name)
                     put("dockSwipeCyclesMode", s.dockSwipeCyclesMode)
+                    put("showSearchPillOnHome", s.showSearchPillOnHome)
+                    put("searchBarPosition", s.searchBarPosition.name)
+                    put("searchPillIntensity", s.searchPillIntensity.name)
+                    put("islandEnabled", s.islandEnabled)
+                    put("islandShowMedia", s.islandShowMedia)
+                    put("islandShowFocus", s.islandShowFocus)
+                    put("islandShowCalendar", s.islandShowCalendar)
+                    put("islandShowChargingAndTorch", s.islandShowChargingAndTorch)
                     put("edgePanelEnabled", s.edgePanelEnabled)
                     put("edgePanelSide", s.edgePanelSide.name)
                     put("showAlphabetIndex", s.showAlphabetIndex)
@@ -463,18 +511,34 @@ class LauncherPreferencesRepository(private val context: Context) {
                 glassStyle = enumOrDefaultStatic(sObj.optString("glassStyle"), GlassStyle.LIQUID),
                 homeLayoutMode = enumOrDefaultStatic(sObj.optString("homeLayoutMode"), HomeLayoutMode.GRID),
                 clockStyle = enumOrDefaultStatic(sObj.optString("clockStyle"), ClockStyle.EDITORIAL),
+                showLiveLineOnHome = sObj.optBoolean("showLiveLineOnHome", true),
                 iconShapeStyle = enumOrDefaultStatic(sObj.optString("iconShapeStyle"), IconShapeStyle.SQUIRCLE),
                 iconScale = sObj.optDouble("iconScale", 1.0).toFloat().coerceIn(0.85f, 1.2f),
                 showHomeLabels = sObj.optBoolean("showHomeLabels", true),
                 themedIcons = sObj.optBoolean("themedIcons", false),
                 iconPackPackage = sObj.optString("iconPackPackage").takeIf { it.isNotBlank() && it != "null" },
                 showNotificationBadges = sObj.optBoolean("showNotificationBadges", true),
+                drawerSurfaceStyle = enumOrDefaultStatic(sObj.optString("drawerSurfaceStyle"), DrawerSurfaceStyle.AUTO),
+                showDrawerSuggestions = sObj.optBoolean("showDrawerSuggestions", true),
+                showDrawerCategories = sObj.optBoolean("showDrawerCategories", true),
                 drawerSortMode = enumOrDefaultStatic(sObj.optString("drawerSortMode"), DrawerSortMode.ALPHABETICAL),
-                swipeDownAction = enumOrDefaultStatic(sObj.optString("swipeDownAction"), GestureAction.OPEN_SEARCH),
+                swipeDownAction = enumOrDefaultStatic(sObj.optString("swipeDownAction"), GestureAction.OPEN_SEARCH).let {
+                    if (it == GestureAction.EXPAND_NOTIFICATIONS || it == GestureAction.SLEEP_SCREEN) GestureAction.OPEN_SEARCH else it
+                },
                 swipeUpAction = enumOrDefaultStatic(sObj.optString("swipeUpAction"), GestureAction.OPEN_DRAWER),
-                doubleTapAction = enumOrDefaultStatic(sObj.optString("doubleTapAction"), GestureAction.SLEEP_SCREEN),
+                doubleTapAction = enumOrDefaultStatic(sObj.optString("doubleTapAction"), GestureAction.OPEN_OVERVIEW).let {
+                    if (it == GestureAction.SLEEP_SCREEN || it == GestureAction.EXPAND_NOTIFICATIONS) GestureAction.OPEN_OVERVIEW else it
+                },
                 pinchAction = enumOrDefaultStatic(sObj.optString("pinchAction"), GestureAction.OPEN_OVERVIEW),
                 dockSwipeCyclesMode = sObj.optBoolean("dockSwipeCyclesMode", true),
+                showSearchPillOnHome = sObj.optBoolean("showSearchPillOnHome", true),
+                searchBarPosition = enumOrDefaultStatic(sObj.optString("searchBarPosition"), SearchBarPosition.BELOW_DOCK),
+                searchPillIntensity = enumOrDefaultStatic(sObj.optString("searchPillIntensity"), SearchPillIntensity.BALANCED),
+                islandEnabled = sObj.optBoolean("islandEnabled", true),
+                islandShowMedia = sObj.optBoolean("islandShowMedia", true),
+                islandShowFocus = sObj.optBoolean("islandShowFocus", true),
+                islandShowCalendar = sObj.optBoolean("islandShowCalendar", true),
+                islandShowChargingAndTorch = sObj.optBoolean("islandShowChargingAndTorch", true),
                 edgePanelEnabled = sObj.optBoolean("edgePanelEnabled", true),
                 edgePanelSide = enumOrDefaultStatic(sObj.optString("edgePanelSide"), EdgePanelSide.RIGHT),
                 showAlphabetIndex = sObj.optBoolean("showAlphabetIndex", true),

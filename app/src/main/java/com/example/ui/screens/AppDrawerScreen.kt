@@ -74,8 +74,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppCategory
 import com.example.model.AppInfo
+import com.example.model.DrawerSurfaceStyle
 import com.example.model.LauncherSettings
+import com.example.ui.components.DrawerTranslucentBackdrop
 import com.example.ui.components.ExpressiveAppIcon
+import com.example.ui.theme.AdaptiveFlexText
 import com.example.ui.theme.KromaPillShape
 import com.example.ui.theme.KromaSpacing
 import kotlinx.coroutines.delay
@@ -103,6 +106,7 @@ fun AppDrawerScreen(
     selectedCategory: AppCategory,
     query: String,
     doubleTapShortcuts: Map<String, String>,
+    drawerProgressProvider: () -> Float = { 1f },
     onSelectCategory: (AppCategory) -> Unit,
     onQueryChange: (String) -> Unit,
     onLaunchApp: (AppInfo, View?, Rect?) -> Unit,
@@ -119,7 +123,8 @@ fun AppDrawerScreen(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
 
-    val showSuggestionsHeader = query.isBlank() &&
+    val showSuggestionsHeader = settings.showDrawerSuggestions &&
+        query.isBlank() &&
         selectedCategory == AppCategory.ALL &&
         suggestedApps.isNotEmpty()
     val headerOffset = if (showSuggestionsHeader) 1 else 0
@@ -134,7 +139,8 @@ fun AppDrawerScreen(
         map
     }
     val letters = remember(letterIndexMap) { letterIndexMap.keys.toList() }
-    val showIndex = query.isBlank() && letters.size >= 3
+    val showIndex = settings.showAlphabetIndex && query.isBlank() && letters.size >= 3
+    val isTranslucentSurface = settings.drawerSurfaceStyle != DrawerSurfaceStyle.SOLID
 
     var activeLetterIndex by remember { mutableStateOf<Int?>(null) }
     var isScrubbingIndex by remember { mutableStateOf(false) }
@@ -153,16 +159,25 @@ fun AppDrawerScreen(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxSize()
-            .background(scheme.surface.copy(alpha = 0.96f))
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
             .testTag("app_drawer_screen")
     ) {
+        DrawerTranslucentBackdrop(
+            wallpaperPreset = settings.wallpaperPreset,
+            customWallpaperUri = settings.customWallpaperUri,
+            surfaceStyle = settings.drawerSurfaceStyle,
+            progressProvider = drawerProgressProvider,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("drawer_translucent_backdrop")
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .widthIn(max = 680.dp)
         ) {
             // Pull-down dismiss handle (48dp accessible touch target)
@@ -200,7 +215,13 @@ fun AppDrawerScreen(
                     .fillMaxWidth()
                     .padding(horizontal = KromaSpacing.md)
                     .clip(KromaPillShape)
-                    .background(scheme.surfaceContainerHigh)
+                    .background(
+                        if (isTranslucentSurface) {
+                            scheme.surfaceContainerHigh.copy(alpha = 0.82f)
+                        } else {
+                            scheme.surfaceContainerHigh
+                        }
+                    )
                     .padding(start = KromaSpacing.md, end = KromaSpacing.xs)
                     .testTag("drawer_search_pill")
             ) {
@@ -258,8 +279,8 @@ fun AppDrawerScreen(
                 }
             }
 
-            // Expressive FilterChip auto-category strip
-            if (availableCategories.size > 1 && query.isBlank()) {
+            // Expressive FilterChip auto-category strip with Google Sans Flex adaptive weight
+            if (settings.showDrawerCategories && availableCategories.size > 1 && query.isBlank()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
                     contentPadding = PaddingValues(
@@ -280,13 +301,10 @@ fun AppDrawerScreen(
                                 scope.launch { gridState.animateScrollToItem(0) }
                             },
                             label = {
-                                Text(
+                                AdaptiveFlexText(
                                     text = category.shortName,
-                                    style = if (selected) {
-                                        MaterialTheme.typography.labelLargeEmphasized
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    }
+                                    active = selected,
+                                    style = MaterialTheme.typography.labelLarge
                                 )
                             },
                             leadingIcon = {
@@ -300,6 +318,11 @@ fun AppDrawerScreen(
                             },
                             shape = if (selected) KromaPillShape else MaterialTheme.shapes.medium,
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = if (isTranslucentSurface) {
+                                    scheme.surfaceContainerLow.copy(alpha = 0.72f)
+                                } else {
+                                    Color.Transparent
+                                },
                                 selectedContainerColor = scheme.primaryContainer,
                                 selectedLabelColor = scheme.onPrimaryContainer,
                                 selectedLeadingIconColor = scheme.onPrimaryContainer
@@ -379,7 +402,11 @@ fun AppDrawerScreen(
                                 ) {
                                     Surface(
                                         shape = MaterialTheme.shapes.extraLarge,
-                                        color = scheme.surfaceContainerLow,
+                                        color = if (isTranslucentSurface) {
+                                            scheme.surfaceContainerLow.copy(alpha = 0.74f)
+                                        } else {
+                                            scheme.surfaceContainerLow
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(bottom = KromaSpacing.xs)
@@ -535,19 +562,18 @@ fun AppDrawerScreen(
                                             }
                                             .testTag("drawer_index_letter_$letter")
                                     ) {
-                                        Text(
+                                        AdaptiveFlexText(
                                             text = letter.toString(),
-                                            style = if (dist == 0) {
-                                                MaterialTheme.typography.labelSmallEmphasized
-                                            } else {
-                                                MaterialTheme.typography.labelSmall
-                                            },
+                                            active = dist == 0,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            inactiveWeight = if (dist == 1) 560f else 440f,
+                                            activeWeight = 760f,
                                             color = if (dist == 0) {
                                                 scheme.primary
                                             } else if (dist == 1) {
                                                 scheme.onSurface
                                             } else {
-                                                scheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                                scheme.onSurfaceVariant.copy(alpha = 0.72f)
                                             },
                                             modifier = Modifier.graphicsLayer {
                                                 scaleX = animatedScale

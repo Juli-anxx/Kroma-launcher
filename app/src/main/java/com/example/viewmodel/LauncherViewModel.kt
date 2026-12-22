@@ -27,6 +27,7 @@ import com.example.model.ContactSearchResult
 import com.example.model.CustomIconOverride
 import com.example.model.DevicePulse
 import com.example.model.DrawerSortMode
+import com.example.model.DrawerSurfaceStyle
 import com.example.model.EdgePanelSide
 import com.example.model.GestureAction
 import com.example.model.GlassStyle
@@ -41,6 +42,8 @@ import com.example.model.PalettePreset
 import com.example.model.PlacedWidget
 import com.example.model.QuickNote
 import com.example.model.QuickSystemAction
+import com.example.model.SearchBarPosition
+import com.example.model.SearchPillIntensity
 import com.example.model.ThemeMode
 import com.example.model.UpcomingCalendarEvent
 import com.example.model.WallpaperPreset
@@ -105,6 +108,7 @@ data class LauncherUiState(
     val focusRunning: Boolean = false,
     val selectedAppForSheet: AppInfo? = null,
     val isSearchOpen: Boolean = false,
+    val searchOpenedFromBottom: Boolean = false,
     val isStudioOpen: Boolean = false,
     val studioInitialTab: Int = 0,
     val isHomeMenuOpen: Boolean = false,
@@ -1052,10 +1056,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Universal Search (Apps + Real Contacts + Quick Commands + Math + System Settings)
-    fun openSearch(initialQuery: String = "") {
+    fun openSearch(initialQuery: String = "", fromBottom: Boolean = false) {
         _uiState.update {
             it.copy(
                 isSearchOpen = true,
+                searchOpenedFromBottom = fromBottom,
                 isStudioOpen = false,
                 isEdgePanelOpen = false
             )
@@ -1070,6 +1075,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 isSearchOpen = false,
+                searchOpenedFromBottom = false,
                 searchQuery = "",
                 mathResult = null,
                 searchMatchingApps = emptyList(),
@@ -1496,10 +1502,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setSwipeDownAction(action: GestureAction) = updateSettings { it.copy(swipeDownAction = action) }
     fun setDoubleTapAction(action: GestureAction) = updateSettings { it.copy(doubleTapAction = action) }
+    fun setPinchAction(action: GestureAction) = updateSettings { it.copy(pinchAction = action) }
     fun setDockSwipeCyclesMode(enabled: Boolean) = updateSettings { it.copy(dockSwipeCyclesMode = enabled) }
     fun setEdgePanelEnabled(enabled: Boolean) = updateSettings { it.copy(edgePanelEnabled = enabled) }
     fun setEdgePanelSide(side: EdgePanelSide) = updateSettings { it.copy(edgePanelSide = side) }
     fun setAutoProfileByTime(enabled: Boolean) = updateSettings { it.copy(autoProfileByTime = enabled) }
+    fun setClockStyle(style: ClockStyle) = updateSettings { it.copy(clockStyle = style) }
+    fun setShowLiveLineOnHome(show: Boolean) = updateSettings { it.copy(showLiveLineOnHome = show) }
+    fun setDrawerSurfaceStyle(style: DrawerSurfaceStyle) = updateSettings { it.copy(drawerSurfaceStyle = style) }
+    fun setDrawerSortMode(mode: DrawerSortMode) = updateSettings { it.copy(drawerSortMode = mode) }
+    fun setShowDrawerSuggestions(show: Boolean) = updateSettings { it.copy(showDrawerSuggestions = show) }
+    fun setShowDrawerCategories(show: Boolean) = updateSettings { it.copy(showDrawerCategories = show) }
+    fun setShowAlphabetIndex(show: Boolean) = updateSettings { it.copy(showAlphabetIndex = show) }
+    fun setShowSearchPillOnHome(show: Boolean) = updateSettings { it.copy(showSearchPillOnHome = show) }
+    fun setSearchBarPosition(position: SearchBarPosition) = updateSettings { it.copy(searchBarPosition = position) }
+    fun setSearchPillIntensity(intensity: SearchPillIntensity) = updateSettings { it.copy(searchPillIntensity = intensity) }
+    fun setIslandEnabled(enabled: Boolean) = updateSettings { it.copy(islandEnabled = enabled) }
+    fun setIslandShowMedia(show: Boolean) = updateSettings { it.copy(islandShowMedia = show) }
+    fun setIslandShowFocus(show: Boolean) = updateSettings { it.copy(islandShowFocus = show) }
+    fun setIslandShowCalendar(show: Boolean) = updateSettings { it.copy(islandShowCalendar = show) }
+    fun setIslandShowChargingAndTorch(show: Boolean) = updateSettings { it.copy(islandShowChargingAndTorch = show) }
 
     fun executeGesture(action: GestureAction) {
         when (action) {

@@ -5,12 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,88 +20,75 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
-import androidx.compose.material3.carousel.rememberCarouselState
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.EdgePanelSide
-import com.example.model.GestureAction
-import com.example.model.HomeProfile
-import com.example.model.IconShapeStyle
 import com.example.model.InstalledIconPack
 import com.example.model.LauncherSettings
-import com.example.model.ThemeMode
 import com.example.model.WallpaperPreset
+import com.example.ui.theme.AdaptiveFlexText
 import com.example.ui.theme.KromaPillShape
-import com.example.ui.theme.KromaShapes
 import com.example.ui.theme.KromaSpacing
-import com.example.ui.theme.toComposeShape
-import com.example.ui.theme.wallpaperSwatchGradient
-import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
-private enum class StudioRailSection(
+private enum class StudioSection(
     val label: String,
-    @DrawableRes val iconRes: Int
+    @DrawableRes val iconRes: Int,
+    val tabTag: String,
+    val firstItemIndex: Int
 ) {
-    APPEARANCE("Apariencia", R.drawable.ic_sym_wallpaper),
-    ICONS("Iconos", R.drawable.ic_sym_palette),
-    SYSTEM("Sistema", R.drawable.ic_sym_tune)
+    INICIO("Inicio", R.drawable.ic_sym_home_filled, "studio_tab_inicio", 0),
+    CAJON("Cajón", R.drawable.ic_sym_apps, "studio_tab_cajon", 5),
+    ISLA("Isla", R.drawable.ic_sym_music_note, "studio_tab_isla", 7),
+    GESTOS("Gestos y Modos", R.drawable.ic_sym_layers, "studio_tab_gestos", 9),
+    SISTEMA("Sistema", R.drawable.ic_sym_tune, "studio_tab_sistema", 12)
 }
 
 /**
- * Kroma Expressive Settings:
- * - MediumFlexibleTopAppBar, Carousels, Connected ToggleButtons, Slider, SegmentedListItem.
- * - Includes Wallpapers, Modes (Casa/Trabajo/Noche + auto schedule), Icon Shapes & Packs,
- *   Gestures & Edge Panel, Notification Badges, Calendar live line permission, and SAF Backup/Restore.
+ * Kroma Complete Five-Section Expressive Settings:
+ * 1. Inicio (Fondo, Tema & Reloj Google Sans Flex, Buscador inferior, Iconos)
+ * 2. Cajón (Superficie translúcida/sólida/auto, Orden, Sugerencias, Categorías, Índice A–Z)
+ * 3. Isla (Interruptor maestro + filtros de Medios, Enfoque, Eventos, Batería/Linterna)
+ * 4. Gestos y Modos (Casa/Trabajo/Noche + horario, Panel Edge, Deslizar, Doble toque, Pellizco, Dock)
+ * 5. Sistema (Launcher predeterminado, Calendario, Bóveda con PIN, Copia de seguridad JSON)
+ *
+ * Every control applies live, persists in DataStore + JSON backup, and uses AdaptiveFlexText
+ * so active section tabs and selected options thicken via Google Sans Flex's real `wght` axis.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -115,61 +97,58 @@ fun KromaStudioOverlay(
     installedIconPacks: List<InstalledIconPack> = emptyList(),
     hasCalendarPermission: Boolean = false,
     initialTab: Int = 0,
-    onClose: () -> Unit,
-    onSetDefaultLauncher: () -> Unit,
-    onRequestCalendarPermission: () -> Unit = {},
-    onSelectProfile: (HomeProfile) -> Unit = {},
-    onSetAutoProfileByTime: (Boolean) -> Unit = {},
-    onSelectThemeMode: (ThemeMode) -> Unit,
-    onSelectWallpaper: (WallpaperPreset) -> Unit,
-    onPickCustomWallpaperUri: (String) -> Unit,
-    onSelectIconShape: (IconShapeStyle) -> Unit,
-    onSelectIconPack: (String?) -> Unit = {},
-    onSetIconScale: (Float) -> Unit,
-    onSetShowHomeLabels: (Boolean) -> Unit,
-    onSetThemedIcons: (Boolean) -> Unit,
-    onSetEdgePanelEnabled: (Boolean) -> Unit = {},
-    onSetEdgePanelSide: (EdgePanelSide) -> Unit = {},
-    onSetSwipeDownAction: (GestureAction) -> Unit = {},
-    onSetDoubleTapAction: (GestureAction) -> Unit = {},
-    onSetDockSwipeCyclesMode: (Boolean) -> Unit = {},
-    onExportBackup: () -> Unit = {},
-    onImportBackup: () -> Unit = {},
-    onOpenVaultPinSetup: () -> Unit,
-    onOpenFocusSheet: () -> Unit,
+    actions: KromaStudioActions,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onClose)
+    BackHandler(onBack = actions.onClose)
 
     val scheme = MaterialTheme.colorScheme
-    val motionScheme = MaterialTheme.motionScheme
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var showAdvanced by rememberSaveable { mutableStateOf(false) }
-    var selectedRailIndex by rememberSaveable(initialTab) {
-        mutableIntStateOf(if (initialTab == 0) 0 else 1)
-    }
+
+    val clampedInitial = initialTab.coerceIn(0, StudioSection.entries.lastIndex)
+    var selectedRailIndex by rememberSaveable(initialTab) { mutableIntStateOf(clampedInitial) }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(initialTab) {
-        if (initialTab == 1) {
-            listState.animateScrollToItem(index = 1)
+    val tabsListState = rememberLazyListState()
+
+    LaunchedEffect(clampedInitial) {
+        val target = StudioSection.entries[clampedInitial].firstItemIndex
+        if (target > 0) {
+            listState.scrollToItem(target)
         }
+    }
+
+    val activeScrollSection by remember {
+        derivedStateOf {
+            val firstIdx = listState.firstVisibleItemIndex
+            StudioSection.entries.lastOrNull { firstIdx >= it.firstItemIndex } ?: StudioSection.INICIO
+        }
+    }
+
+    LaunchedEffect(activeScrollSection) {
+        tabsListState.animateScrollToItem(activeScrollSection.ordinal)
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onPickCustomWallpaperUri(uri.toString())
+            actions.onPickCustomWallpaperUri(uri.toString())
         }
     }
 
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (showAdvanced) 180f else 0f,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "advanced_chevron"
-    )
+    val handleWallpaperClick: (WallpaperPreset) -> Unit = { preset ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (preset == WallpaperPreset.CUSTOM_PHOTO) {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } else {
+            actions.onSelectWallpaper(preset)
+        }
+    }
 
     Scaffold(
         modifier = modifier
@@ -197,7 +176,7 @@ fun KromaStudioOverlay(
                     IconButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onClose()
+                            actions.onClose()
                         },
                         modifier = Modifier.testTag("studio_close_button")
                     ) {
@@ -234,7 +213,7 @@ fun KromaStudioOverlay(
                             .testTag("studio_navigation_rail")
                     ) {
                         Spacer(modifier = Modifier.height(KromaSpacing.md))
-                        StudioRailSection.entries.forEachIndexed { idx, section ->
+                        StudioSection.entries.forEachIndexed { idx, section ->
                             val selected = selectedRailIndex == idx
                             NavigationRailItem(
                                 selected = selected,
@@ -249,15 +228,13 @@ fun KromaStudioOverlay(
                                     )
                                 },
                                 label = {
-                                    Text(
+                                    AdaptiveFlexText(
                                         text = section.label,
-                                        style = if (selected) {
-                                            MaterialTheme.typography.labelMediumEmphasized
-                                        } else {
-                                            MaterialTheme.typography.labelMedium
-                                        }
+                                        active = selected,
+                                        style = MaterialTheme.typography.labelMedium
                                     )
-                                }
+                                },
+                                modifier = Modifier.testTag(section.tabTag)
                             )
                         }
                     }
@@ -276,99 +253,118 @@ fun KromaStudioOverlay(
                             contentPadding = PaddingValues(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md),
                             verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
                         ) {
-                            when (StudioRailSection.entries[selectedRailIndex]) {
-                                StudioRailSection.APPEARANCE -> {
+                            when (StudioSection.entries[selectedRailIndex]) {
+                                StudioSection.INICIO -> {
                                     item {
                                         WallpaperCarouselSection(
                                             selectedPreset = settings.wallpaperPreset,
-                                            onSelectWallpaper = { preset ->
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                if (preset == WallpaperPreset.CUSTOM_PHOTO) {
-                                                    photoPickerLauncher.launch(
-                                                        PickVisualMediaRequest(
-                                                            ActivityResultContracts.PickVisualMedia.ImageOnly
-                                                        )
-                                                    )
-                                                } else {
-                                                    onSelectWallpaper(preset)
-                                                }
-                                            }
+                                            onSelectWallpaper = handleWallpaperClick
                                         )
                                     }
                                     item {
-                                        ModesSection(
-                                            activeProfile = settings.activeProfile,
-                                            autoProfileByTime = settings.autoProfileByTime,
-                                            onSelectProfile = onSelectProfile,
-                                            onSetAutoProfileByTime = onSetAutoProfileByTime
+                                        ThemeAndClockSection(
+                                            settings = settings,
+                                            onSelectThemeMode = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                actions.onSelectThemeMode(it)
+                                            },
+                                            onSelectClockStyle = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                actions.onSelectClockStyle(it)
+                                            },
+                                            onSetShowLiveLineOnHome = actions.onSetShowLiveLineOnHome
                                         )
                                     }
                                     item {
-                                        ThemeModeSection(
-                                            selectedMode = settings.themeMode,
-                                            onSelectThemeMode = { mode ->
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSelectThemeMode(mode)
-                                            }
+                                        BottomSearchSettingsSection(
+                                            settings = settings,
+                                            onSetShowSearchPill = actions.onSetShowSearchPillOnHome,
+                                            onSelectPosition = actions.onSelectSearchBarPosition,
+                                            onSelectIntensity = actions.onSelectSearchPillIntensity
                                         )
                                     }
-                                }
-
-                                StudioRailSection.ICONS -> {
                                     item {
                                         IconsCustomizationSection(
                                             settings = settings,
                                             installedIconPacks = installedIconPacks,
-                                            onSelectIconShape = { style ->
+                                            onSelectIconShape = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSelectIconShape(style)
+                                                actions.onSelectIconShape(it)
                                             },
-                                            onSelectIconPack = { pkg ->
+                                            onSelectIconPack = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSelectIconPack(pkg)
+                                                actions.onSelectIconPack(it)
                                             },
-                                            onSetIconScale = onSetIconScale,
-                                            onSetShowHomeLabels = { checked ->
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSetShowHomeLabels(checked)
-                                            }
+                                            onSetIconScale = actions.onSetIconScale,
+                                            onSetShowHomeLabels = actions.onSetShowHomeLabels,
+                                            onSetThemedIcons = actions.onSetThemedIcons
                                         )
                                     }
                                 }
 
-                                StudioRailSection.SYSTEM -> {
+                                StudioSection.CAJON -> {
                                     item {
-                                        DefaultLauncherSegmentedCard(
-                                            hasCalendarPermission = hasCalendarPermission,
-                                            onSetDefaultLauncher = onSetDefaultLauncher,
-                                            onRequestCalendarPermission = onRequestCalendarPermission
+                                        DrawerSettingsSection(
+                                            settings = settings,
+                                            onSelectSurfaceStyle = actions.onSelectDrawerSurfaceStyle,
+                                            onSelectSortMode = actions.onSelectDrawerSortMode,
+                                            onSetShowSuggestions = actions.onSetShowDrawerSuggestions,
+                                            onSetShowCategories = actions.onSetShowDrawerCategories,
+                                            onSetShowAlphabetIndex = actions.onSetShowAlphabetIndex
+                                        )
+                                    }
+                                }
+
+                                StudioSection.ISLA -> {
+                                    item {
+                                        IslandSettingsSection(
+                                            settings = settings,
+                                            onSetIslandEnabled = actions.onSetIslandEnabled,
+                                            onSetIslandShowMedia = actions.onSetIslandShowMedia,
+                                            onSetIslandShowFocus = actions.onSetIslandShowFocus,
+                                            onSetIslandShowCalendar = actions.onSetIslandShowCalendar,
+                                            onSetIslandShowChargingAndTorch = actions.onSetIslandShowChargingAndTorch,
+                                            onOpenFocusSheet = actions.onOpenFocusSheet
+                                        )
+                                    }
+                                }
+
+                                StudioSection.GESTOS -> {
+                                    item {
+                                        ModesSection(
+                                            activeProfile = settings.activeProfile,
+                                            autoProfileByTime = settings.autoProfileByTime,
+                                            onSelectProfile = actions.onSelectProfile,
+                                            onSetAutoProfileByTime = actions.onSetAutoProfileByTime
                                         )
                                     }
                                     item {
                                         GesturesAndEdgeSection(
                                             settings = settings,
-                                            onSetEdgePanelEnabled = onSetEdgePanelEnabled,
-                                            onSetEdgePanelSide = onSetEdgePanelSide,
-                                            onSetSwipeDownAction = onSetSwipeDownAction,
-                                            onSetDoubleTapAction = onSetDoubleTapAction,
-                                            onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode
+                                            onSetEdgePanelEnabled = actions.onSetEdgePanelEnabled,
+                                            onSetEdgePanelSide = actions.onSetEdgePanelSide,
+                                            onSetSwipeDownAction = actions.onSetSwipeDownAction,
+                                            onSetDoubleTapAction = actions.onSetDoubleTapAction,
+                                            onSetPinchAction = actions.onSetPinchAction,
+                                            onSetDockSwipeCyclesMode = actions.onSetDockSwipeCyclesMode
+                                        )
+                                    }
+                                }
+
+                                StudioSection.SISTEMA -> {
+                                    item {
+                                        SystemIntegrationSection(
+                                            settings = settings,
+                                            hasCalendarPermission = hasCalendarPermission,
+                                            onSetDefaultLauncher = actions.onSetDefaultLauncher,
+                                            onRequestCalendarPermission = actions.onRequestCalendarPermission,
+                                            onOpenVaultPinSetup = actions.onOpenVaultPinSetup
                                         )
                                     }
                                     item {
                                         BackupRestoreSection(
-                                            onExportBackup = onExportBackup,
-                                            onImportBackup = onImportBackup
-                                        )
-                                    }
-                                    item {
-                                        AdvancedSettingsSection(
-                                            settings = settings,
-                                            expanded = true,
-                                            chevronRotation = 180f,
-                                            onToggleExpand = { showAdvanced = !showAdvanced },
-                                            onSetThemedIcons = onSetThemedIcons,
-                                            onOpenVaultPinSetup = onOpenVaultPinSetup,
-                                            onOpenFocusSheet = onOpenFocusSheet
+                                            onExportBackup = actions.onExportBackup,
+                                            onImportBackup = actions.onImportBackup
                                         )
                                     }
                                 }
@@ -377,126 +373,207 @@ fun KromaStudioOverlay(
                     }
                 }
             } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize()
                 ) {
+                    // Pinned 5-section pill strip with live Google Sans Flex weight animation
+                    LazyRow(
+                        state = tabsListState,
+                        horizontalArrangement = Arrangement.spacedBy(KromaSpacing.sm),
+                        contentPadding = PaddingValues(horizontal = KromaSpacing.lg, vertical = KromaSpacing.xs),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(scheme.surface)
+                            .testTag("studio_section_tabs")
+                    ) {
+                        itemsIndexed(StudioSection.entries, key = { _, s -> s.name }) { _, section ->
+                            val selected = activeScrollSection == section
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    scope.launch {
+                                        listState.animateScrollToItem(section.firstItemIndex)
+                                    }
+                                },
+                                label = {
+                                    AdaptiveFlexText(
+                                        text = section.label,
+                                        active = selected,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(section.iconRes),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                shape = if (selected) KromaPillShape else MaterialTheme.shapes.medium,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = scheme.primaryContainer,
+                                    selectedLabelColor = scheme.onPrimaryContainer,
+                                    selectedLeadingIconColor = scheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.testTag(section.tabTag)
+                            )
+                        }
+                    }
+
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
-                            .fillMaxSize()
+                            .weight(1f)
+                            .fillMaxWidth()
                             .widthIn(max = 600.dp)
                             .testTag("studio_list"),
                         contentPadding = PaddingValues(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md),
                         verticalArrangement = Arrangement.spacedBy(KromaSpacing.md)
                     ) {
+                        // --- 1. INICIO (indices 0..4) ---
+                        item(key = "header_inicio") {
+                            StudioSectionHeader(
+                                title = "Inicio",
+                                subtitle = "Fondo, reloj editorial, buscador inferior e iconos",
+                                tag = "studio_section_inicio"
+                            )
+                        }
                         item(key = "wallpapers") {
                             WallpaperCarouselSection(
                                 selectedPreset = settings.wallpaperPreset,
-                                onSelectWallpaper = { preset ->
+                                onSelectWallpaper = handleWallpaperClick
+                            )
+                        }
+                        item(key = "theme_clock") {
+                            ThemeAndClockSection(
+                                settings = settings,
+                                onSelectThemeMode = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (preset == WallpaperPreset.CUSTOM_PHOTO) {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(
-                                                ActivityResultContracts.PickVisualMedia.ImageOnly
-                                            )
-                                        )
-                                    } else {
-                                        onSelectWallpaper(preset)
-                                    }
-                                }
-                            )
-                        }
-
-                        item(key = "modes") {
-                            ModesSection(
-                                activeProfile = settings.activeProfile,
-                                autoProfileByTime = settings.autoProfileByTime,
-                                onSelectProfile = onSelectProfile,
-                                onSetAutoProfileByTime = onSetAutoProfileByTime
-                            )
-                        }
-
-                        item(key = "theme") {
-                            ThemeModeSection(
-                                selectedMode = settings.themeMode,
-                                onSelectThemeMode = { mode ->
+                                    actions.onSelectThemeMode(it)
+                                },
+                                onSelectClockStyle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectThemeMode(mode)
-                                }
+                                    actions.onSelectClockStyle(it)
+                                },
+                                onSetShowLiveLineOnHome = actions.onSetShowLiveLineOnHome
                             )
                         }
-
+                        item(key = "bottom_search") {
+                            BottomSearchSettingsSection(
+                                settings = settings,
+                                onSetShowSearchPill = actions.onSetShowSearchPillOnHome,
+                                onSelectPosition = actions.onSelectSearchBarPosition,
+                                onSelectIntensity = actions.onSelectSearchPillIntensity
+                            )
+                        }
                         item(key = "icons") {
                             IconsCustomizationSection(
                                 settings = settings,
                                 installedIconPacks = installedIconPacks,
-                                onSelectIconShape = { style ->
+                                onSelectIconShape = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectIconShape(style)
+                                    actions.onSelectIconShape(it)
                                 },
-                                onSelectIconPack = { pkg ->
+                                onSelectIconPack = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectIconPack(pkg)
+                                    actions.onSelectIconPack(it)
                                 },
-                                onSetIconScale = onSetIconScale,
-                                onSetShowHomeLabels = { checked ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSetShowHomeLabels(checked)
-                                }
+                                onSetIconScale = actions.onSetIconScale,
+                                onSetShowHomeLabels = actions.onSetShowHomeLabels,
+                                onSetThemedIcons = actions.onSetThemedIcons
                             )
                         }
 
+                        // --- 2. CAJÓN (indices 5..6) ---
+                        item(key = "header_cajon") {
+                            StudioSectionHeader(
+                                title = "Cajón",
+                                subtitle = "Translucidez adaptativa, orden y ayudas rápidas",
+                                tag = "studio_section_cajon"
+                            )
+                        }
+                        item(key = "drawer_settings") {
+                            DrawerSettingsSection(
+                                settings = settings,
+                                onSelectSurfaceStyle = actions.onSelectDrawerSurfaceStyle,
+                                onSelectSortMode = actions.onSelectDrawerSortMode,
+                                onSetShowSuggestions = actions.onSetShowDrawerSuggestions,
+                                onSetShowCategories = actions.onSetShowDrawerCategories,
+                                onSetShowAlphabetIndex = actions.onSetShowAlphabetIndex
+                            )
+                        }
+
+                        // --- 3. ISLA (indices 7..8) ---
+                        item(key = "header_isla") {
+                            StudioSectionHeader(
+                                title = "Isla",
+                                subtitle = "Controla qué eventos aparecen en la Isla Kroma",
+                                tag = "studio_section_isla"
+                            )
+                        }
+                        item(key = "island_settings") {
+                            IslandSettingsSection(
+                                settings = settings,
+                                onSetIslandEnabled = actions.onSetIslandEnabled,
+                                onSetIslandShowMedia = actions.onSetIslandShowMedia,
+                                onSetIslandShowFocus = actions.onSetIslandShowFocus,
+                                onSetIslandShowCalendar = actions.onSetIslandShowCalendar,
+                                onSetIslandShowChargingAndTorch = actions.onSetIslandShowChargingAndTorch,
+                                onOpenFocusSheet = actions.onOpenFocusSheet
+                            )
+                        }
+
+                        // --- 4. GESTOS Y MODOS (indices 9..11) ---
+                        item(key = "header_gestos") {
+                            StudioSectionHeader(
+                                title = "Gestos y Modos",
+                                subtitle = "Perfiles por horario, atajos de gesto y panel Edge",
+                                tag = "studio_section_gestos"
+                            )
+                        }
+                        item(key = "modes") {
+                            ModesSection(
+                                activeProfile = settings.activeProfile,
+                                autoProfileByTime = settings.autoProfileByTime,
+                                onSelectProfile = actions.onSelectProfile,
+                                onSetAutoProfileByTime = actions.onSetAutoProfileByTime
+                            )
+                        }
                         item(key = "gestures_edge") {
                             GesturesAndEdgeSection(
                                 settings = settings,
-                                onSetEdgePanelEnabled = onSetEdgePanelEnabled,
-                                onSetEdgePanelSide = onSetEdgePanelSide,
-                                onSetSwipeDownAction = onSetSwipeDownAction,
-                                onSetDoubleTapAction = onSetDoubleTapAction,
-                                onSetDockSwipeCyclesMode = onSetDockSwipeCyclesMode
+                                onSetEdgePanelEnabled = actions.onSetEdgePanelEnabled,
+                                onSetEdgePanelSide = actions.onSetEdgePanelSide,
+                                onSetSwipeDownAction = actions.onSetSwipeDownAction,
+                                onSetDoubleTapAction = actions.onSetDoubleTapAction,
+                                onSetPinchAction = actions.onSetPinchAction,
+                                onSetDockSwipeCyclesMode = actions.onSetDockSwipeCyclesMode
                             )
                         }
 
-                        item(key = "default_launcher") {
-                            DefaultLauncherSegmentedCard(
+                        // --- 5. SISTEMA (indices 12..14) ---
+                        item(key = "header_sistema") {
+                            StudioSectionHeader(
+                                title = "Sistema",
+                                subtitle = "Launcher predeterminado, calendario, bóveda y respaldo",
+                                tag = "studio_section_sistema"
+                            )
+                        }
+                        item(key = "system_integration") {
+                            SystemIntegrationSection(
+                                settings = settings,
                                 hasCalendarPermission = hasCalendarPermission,
-                                onSetDefaultLauncher = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSetDefaultLauncher()
-                                },
-                                onRequestCalendarPermission = onRequestCalendarPermission
+                                onSetDefaultLauncher = actions.onSetDefaultLauncher,
+                                onRequestCalendarPermission = actions.onRequestCalendarPermission,
+                                onOpenVaultPinSetup = actions.onOpenVaultPinSetup
                             )
                         }
-
                         item(key = "backup_restore") {
                             BackupRestoreSection(
-                                onExportBackup = onExportBackup,
-                                onImportBackup = onImportBackup
-                            )
-                        }
-
-                        item(key = "advanced") {
-                            AdvancedSettingsSection(
-                                settings = settings,
-                                expanded = showAdvanced,
-                                chevronRotation = chevronRotation,
-                                onToggleExpand = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAdvanced = !showAdvanced
-                                },
-                                onSetThemedIcons = { checked ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSetThemedIcons(checked)
-                                },
-                                onOpenVaultPinSetup = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenVaultPinSetup()
-                                },
-                                onOpenFocusSheet = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenFocusSheet()
-                                }
+                                onExportBackup = actions.onExportBackup,
+                                onImportBackup = actions.onImportBackup
                             )
                         }
 
@@ -506,1022 +583,6 @@ fun KromaStudioOverlay(
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ModesSection(
-    activeProfile: HomeProfile,
-    autoProfileByTime: Boolean,
-    onSelectProfile: (HomeProfile) -> Unit,
-    onSetAutoProfileByTime: (Boolean) -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val modes = HomeProfile.primaryModes
-
-    SettingsSectionCard(
-        title = "Modos de pantalla",
-        subtitle = "Cambia apps de Inicio, fondo, acento y widgets según tu momento"
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-        ) {
-            modes.forEachIndexed { index, mode ->
-                val selected = activeProfile == mode
-                val shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
-                ToggleButton(
-                    checked = selected,
-                    onCheckedChange = { onSelectProfile(mode) },
-                    shapes = shapes,
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = scheme.surfaceContainerHigh,
-                        contentColor = scheme.onSurfaceVariant,
-                        checkedContainerColor = scheme.primaryContainer,
-                        checkedContentColor = scheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(KromaSpacing.touchTargetMin)
-                        .semantics { role = Role.RadioButton }
-                        .testTag("studio_mode_${mode.name.lowercase()}")
-                ) {
-                    Icon(
-                        painter = painterResource(if (selected) R.drawable.ic_sym_check else mode.iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = mode.label,
-                        style = if (selected) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        }
-                    )
-                }
-            }
-        }
-
-        SegmentedListItem(
-            onClick = { onSetAutoProfileByTime(!autoProfileByTime) },
-            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = scheme.surfaceContainer,
-                contentColor = scheme.onSurface
-            ),
-            supportingContent = {
-                Text(
-                    text = "Trabajo (9–17h), Casa (18–20h), Noche (21–5h)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            },
-            trailingContent = {
-                Switch(
-                    checked = autoProfileByTime,
-                    onCheckedChange = onSetAutoProfileByTime,
-                    modifier = Modifier.testTag("studio_auto_mode_switch")
-                )
-            }
-        ) {
-            Text(
-                text = "Cambio automático por horario",
-                style = MaterialTheme.typography.bodyMediumEmphasized
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun GesturesAndEdgeSection(
-    settings: LauncherSettings,
-    onSetEdgePanelEnabled: (Boolean) -> Unit,
-    onSetEdgePanelSide: (EdgePanelSide) -> Unit,
-    onSetSwipeDownAction: (GestureAction) -> Unit,
-    onSetDoubleTapAction: (GestureAction) -> Unit,
-    onSetDockSwipeCyclesMode: (Boolean) -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-
-    val swipeDownOptions = listOf(
-        GestureAction.OPEN_SEARCH,
-        GestureAction.OPEN_OVERVIEW,
-        GestureAction.OPEN_FOCUS_HUB
-    )
-    val doubleTapOptions = listOf(
-        GestureAction.OPEN_OVERVIEW,
-        GestureAction.OPEN_SEARCH,
-        GestureAction.TOGGLE_TORCH,
-        GestureAction.SWITCH_MODE
-    )
-
-    SettingsSectionCard(
-        title = "Gestos y Panel de borde",
-        subtitle = "Control rápido inspirado en gestos de una sola mano"
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            SegmentedListItem(
-                onClick = { onSetEdgePanelEnabled(!settings.edgePanelEnabled) },
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                supportingContent = {
-                    Text(
-                        text = "Apps rápidas, modos y portapapeles desde el borde (${settings.edgePanelSide.label})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = settings.edgePanelEnabled,
-                        onCheckedChange = onSetEdgePanelEnabled,
-                        modifier = Modifier.testTag("studio_edge_panel_switch")
-                    )
-                }
-            ) {
-                Text(
-                    text = "Panel lateral Edge",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-
-            SegmentedListItem(
-                onClick = {
-                    val nextSide = if (settings.edgePanelSide == EdgePanelSide.RIGHT) {
-                        EdgePanelSide.LEFT
-                    } else {
-                        EdgePanelSide.RIGHT
-                    }
-                    onSetEdgePanelSide(nextSide)
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                supportingContent = {
-                    Text(
-                        text = "Lado actual: ${settings.edgePanelSide.label}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                trailingContent = {
-                    Text(
-                        text = "Cambiar",
-                        style = MaterialTheme.typography.labelLargeEmphasized,
-                        color = scheme.primary
-                    )
-                }
-            ) {
-                Text(
-                    text = "Posición del panel lateral",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-
-            SegmentedListItem(
-                onClick = {
-                    val idx = swipeDownOptions.indexOf(settings.swipeDownAction).coerceAtLeast(0)
-                    onSetSwipeDownAction(swipeDownOptions[(idx + 1) % swipeDownOptions.size])
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                supportingContent = {
-                    Text(
-                        text = settings.swipeDownAction.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.primary
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_chevron_right),
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant
-                    )
-                }
-            ) {
-                Text(
-                    text = "Deslizar hacia abajo",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-
-            SegmentedListItem(
-                onClick = {
-                    val idx = doubleTapOptions.indexOf(settings.doubleTapAction).coerceAtLeast(0)
-                    onSetDoubleTapAction(doubleTapOptions[(idx + 1) % doubleTapOptions.size])
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                supportingContent = {
-                    Text(
-                        text = settings.doubleTapAction.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.primary
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_chevron_right),
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant
-                    )
-                }
-            ) {
-                Text(
-                    text = "Doble toque en fondo vacío",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-
-            SegmentedListItem(
-                onClick = { onSetDockSwipeCyclesMode(!settings.dockSwipeCyclesMode) },
-                shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                supportingContent = {
-                    Text(
-                        text = "Deslizar horizontal en el dock cambia entre Casa, Trabajo y Noche",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = settings.dockSwipeCyclesMode,
-                        onCheckedChange = onSetDockSwipeCyclesMode
-                    )
-                }
-            ) {
-                Text(
-                    text = "Cambiar modo desde el dock",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun BackupRestoreSection(
-    onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    SettingsSectionCard(
-        title = "Copia de seguridad",
-        subtitle = "Guarda o restaura toda tu configuración, modos, pilas y carpetas en JSON"
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            SegmentedListItem(
-                onClick = onExportBackup,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                leadingContent = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_backup),
-                        contentDescription = null,
-                        tint = scheme.primary
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Exportar archivo .json en la carpeta que elijas",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                modifier = Modifier.testTag("studio_export_backup")
-            ) {
-                Text(
-                    text = "Guardar copia de seguridad",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-            SegmentedListItem(
-                onClick = onImportBackup,
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
-                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
-                leadingContent = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_refresh),
-                        contentDescription = null,
-                        tint = scheme.primary
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Recuperar una copia previa desde tu dispositivo",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                },
-                modifier = Modifier.testTag("studio_import_backup")
-            ) {
-                Text(
-                    text = "Restaurar copia de seguridad",
-                    style = MaterialTheme.typography.bodyMediumEmphasized
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun WallpaperCarouselSection(
-    selectedPreset: WallpaperPreset,
-    onSelectWallpaper: (WallpaperPreset) -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val presets = WallpaperPreset.entries
-    val carouselState = rememberCarouselState { presets.size }
-
-    SettingsSectionCard(
-        title = "Fondo",
-        subtitle = "El color dinámico se adapta al fondo elegido"
-    ) {
-        HorizontalMultiBrowseCarousel(
-            state = carouselState,
-            preferredItemWidth = 112.dp,
-            itemSpacing = KromaSpacing.sm,
-            contentPadding = PaddingValues(vertical = KromaSpacing.xs),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(132.dp)
-                .testTag("studio_wallpaper_carousel")
-        ) { index ->
-            val preset = presets[index]
-            val selected = selectedPreset == preset
-            val gradient = wallpaperSwatchGradient(preset, scheme)
-            val label = when (preset) {
-                WallpaperPreset.DYNAMIC_MESH -> "Aura"
-                WallpaperPreset.CUSTOM_PHOTO -> "Tu foto"
-                else -> preset.label
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .maskClip(KromaShapes.large)
-                    .background(Brush.verticalGradient(gradient))
-                    .clickable { onSelectWallpaper(preset) }
-                    .padding(KromaSpacing.sm)
-                    .testTag("studio_wallpaper_${preset.name.lowercase()}")
-            ) {
-                if (preset == WallpaperPreset.CUSTOM_PHOTO && !selected) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sym_wallpaper),
-                        contentDescription = null,
-                        tint = scheme.onSurface,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(24.dp)
-                    )
-                }
-
-                if (selected) {
-                    Surface(
-                        shape = KromaPillShape,
-                        color = scheme.primary,
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_sym_check),
-                            contentDescription = null,
-                            tint = scheme.onPrimary,
-                            modifier = Modifier
-                                .padding(4.dp)
-                                .size(14.dp)
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = KromaPillShape,
-                    color = scheme.surfaceContainer.copy(alpha = 0.86f),
-                    modifier = Modifier.align(Alignment.BottomStart)
-                ) {
-                    Text(
-                        text = label,
-                        style = if (selected) {
-                            MaterialTheme.typography.labelSmallEmphasized
-                        } else {
-                            MaterialTheme.typography.labelSmall
-                        },
-                        color = if (selected) scheme.primary else scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ThemeModeSection(
-    selectedMode: ThemeMode,
-    onSelectThemeMode: (ThemeMode) -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val modes = ThemeMode.entries
-
-    SettingsSectionCard(title = "Tema") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-        ) {
-            modes.forEachIndexed { index, mode ->
-                val selected = selectedMode == mode
-                val shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
-                ToggleButton(
-                    checked = selected,
-                    onCheckedChange = { onSelectThemeMode(mode) },
-                    shapes = shapes,
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = scheme.surfaceContainerHigh,
-                        contentColor = scheme.onSurfaceVariant,
-                        checkedContainerColor = scheme.primaryContainer,
-                        checkedContentColor = scheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(KromaSpacing.touchTargetMin)
-                        .semantics { role = Role.RadioButton }
-                        .testTag("studio_theme_${mode.name.lowercase()}")
-                ) {
-                    if (selected) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_sym_check),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    Text(
-                        text = mode.label,
-                        style = if (selected) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun IconsCustomizationSection(
-    settings: LauncherSettings,
-    installedIconPacks: List<InstalledIconPack>,
-    onSelectIconShape: (IconShapeStyle) -> Unit,
-    onSelectIconPack: (String?) -> Unit,
-    onSetIconScale: (Float) -> Unit,
-    onSetShowHomeLabels: (Boolean) -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val styles = IconShapeStyle.entries
-    val shapeCarouselState = rememberCarouselState { styles.size }
-    val packCount = installedIconPacks.size + 1
-    val packCarouselState = rememberCarouselState { packCount }
-
-    val sliderState = rememberSliderState(settings.iconScale, 0, 0.85f..1.15f)
-    LaunchedEffect(settings.iconScale) {
-        if (abs(sliderState.value - settings.iconScale) > 0.005f) {
-            sliderState.value = settings.iconScale
-        }
-    }
-
-    SettingsSectionCard(
-        title = "Iconos",
-        subtitle = "Forma Expressive, packs (appfilter + máscaras) y escala"
-    ) {
-        HorizontalMultiBrowseCarousel(
-            state = shapeCarouselState,
-            preferredItemWidth = 96.dp,
-            itemSpacing = KromaSpacing.sm,
-            contentPadding = PaddingValues(vertical = KromaSpacing.xs),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(96.dp)
-                .testTag("studio_icon_shape_carousel")
-        ) { index ->
-            val style = styles[index]
-            val selected = settings.iconShapeStyle == style
-
-            Surface(
-                onClick = { onSelectIconShape(style) },
-                color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .maskClip(KromaShapes.large)
-                    .testTag("studio_shape_${style.name.lowercase()}")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(KromaSpacing.sm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(style.toComposeShape())
-                            .background(
-                                if (selected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.35f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sym_check),
-                                contentDescription = null,
-                                tint = scheme.onPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(KromaSpacing.sm))
-                    Text(
-                        text = style.label,
-                        style = if (selected) {
-                            MaterialTheme.typography.labelMediumEmphasized
-                        } else {
-                            MaterialTheme.typography.labelMedium
-                        },
-                        color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = "Paquete de iconos",
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurface,
-            modifier = Modifier.padding(top = KromaSpacing.sm)
-        )
-        HorizontalMultiBrowseCarousel(
-            state = packCarouselState,
-            preferredItemWidth = 108.dp,
-            itemSpacing = KromaSpacing.sm,
-            contentPadding = PaddingValues(vertical = KromaSpacing.xs),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(96.dp)
-                .testTag("studio_icon_pack_carousel")
-        ) { index ->
-            val pack = if (index == 0) null else installedIconPacks[index - 1]
-            val selected = settings.iconPackPackage == pack?.packageName
-            val packLabel = pack?.label ?: "Sistema"
-            val tagKey = pack?.packageName ?: "system"
-
-            Surface(
-                onClick = { onSelectIconPack(pack?.packageName) },
-                color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .maskClip(KromaShapes.large)
-                    .testTag("studio_icon_pack_$tagKey")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(KromaSpacing.sm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(settings.iconShapeStyle.toComposeShape())
-                            .background(
-                                if (selected) scheme.primary else scheme.surfaceContainerHighest
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (pack?.icon != null) {
-                            Image(
-                                bitmap = pack.icon,
-                                contentDescription = packLabel,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(
-                                    if (selected) R.drawable.ic_sym_check else R.drawable.ic_sym_apps
-                                ),
-                                contentDescription = null,
-                                tint = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(KromaSpacing.sm))
-                    Text(
-                        text = packLabel,
-                        style = if (selected) {
-                            MaterialTheme.typography.labelMediumEmphasized
-                        } else {
-                            MaterialTheme.typography.labelMedium
-                        },
-                        color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        if (installedIconPacks.isEmpty()) {
-            Text(
-                text = "Compatible con packs estándar (Nova / Smart Launcher). Mantén pulsada cualquier app para cambiar su icono individual.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-        }
-
-        val percent = (sliderState.value * 100f).roundToInt()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = KromaSpacing.sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Tamaño",
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurface
-            )
-            Text(
-                text = "$percent%",
-                style = MaterialTheme.typography.labelLargeEmphasized,
-                color = scheme.primary
-            )
-        }
-        Slider(
-            state = sliderState,
-            onValueChange = { next ->
-                sliderState.value = next
-                onSetIconScale(next)
-            },
-            colors = SliderDefaults.colors(
-                thumbColor = scheme.primary,
-                activeTrackColor = scheme.primary,
-                inactiveTrackColor = scheme.surfaceContainerHighest
-            ),
-            modifier = Modifier.testTag("studio_icon_scale_slider")
-        )
-
-        SegmentedListItem(
-            onClick = { onSetShowHomeLabels(!settings.showHomeLabels) },
-            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = scheme.surfaceContainer,
-                contentColor = scheme.onSurface
-            ),
-            supportingContent = {
-                Text(
-                    text = "Mostrar nombres debajo de los iconos",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            },
-            trailingContent = {
-                Switch(
-                    checked = settings.showHomeLabels,
-                    onCheckedChange = onSetShowHomeLabels,
-                    modifier = Modifier.testTag("studio_show_labels_switch")
-                )
-            }
-        ) {
-            Text(
-                text = "Etiquetas en inicio",
-                style = MaterialTheme.typography.bodyMediumEmphasized
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DefaultLauncherSegmentedCard(
-    hasCalendarPermission: Boolean,
-    onSetDefaultLauncher: () -> Unit,
-    onRequestCalendarPermission: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-    ) {
-        SegmentedListItem(
-            onClick = onSetDefaultLauncher,
-            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer
-            ),
-            leadingContent = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_sym_home_filled),
-                    contentDescription = null,
-                    tint = scheme.onPrimaryContainer
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = "Abre los ajustes de pantalla de inicio de Android",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onPrimaryContainer.copy(alpha = 0.85f)
-                )
-            },
-            trailingContent = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_sym_chevron_right),
-                    contentDescription = null,
-                    tint = scheme.onPrimaryContainer
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("studio_default_launcher_button")
-        ) {
-            Text(
-                text = stringResource(R.string.set_default_launcher),
-                style = MaterialTheme.typography.titleMediumEmphasized
-            )
-        }
-
-        SegmentedListItem(
-            onClick = onRequestCalendarPermission,
-            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = scheme.surfaceContainerLow,
-                contentColor = scheme.onSurface
-            ),
-            leadingContent = {
-                Icon(
-                    painter = painterResource(
-                        if (hasCalendarPermission) R.drawable.ic_sym_check else R.drawable.ic_sym_calendar_today
-                    ),
-                    contentDescription = null,
-                    tint = scheme.primary
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = if (hasCalendarPermission) {
-                        "Activo · muestra tu próximo evento bajo el reloj y en la Isla Kroma"
-                    } else {
-                        "Opcional · muestra tu próximo evento en Inicio sin usar la nube"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            },
-            trailingContent = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_sym_chevron_right),
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("studio_calendar_permission_button")
-        ) {
-            Text(
-                text = "Eventos de calendario en Inicio",
-                style = MaterialTheme.typography.titleMediumEmphasized
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AdvancedSettingsSection(
-    settings: LauncherSettings,
-    expanded: Boolean,
-    chevronRotation: Float,
-    onToggleExpand: () -> Unit,
-    onSetThemedIcons: (Boolean) -> Unit,
-    onOpenVaultPinSetup: () -> Unit,
-    onOpenFocusSheet: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val motionScheme = MaterialTheme.motionScheme
-
-    Surface(
-        shape = KromaShapes.extraLarge,
-        color = scheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = KromaSpacing.lg, vertical = KromaSpacing.md)
-                    .testTag("studio_advanced_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Avanzados",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = scheme.onSurface
-                )
-                Icon(
-                    painter = painterResource(R.drawable.ic_sym_expand_more),
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(chevronRotation)
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = KromaSpacing.md, end = KromaSpacing.md, bottom = KromaSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-                ) {
-                    SegmentedListItem(
-                        onClick = { onSetThemedIcons(!settings.themedIcons) },
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = scheme.surfaceContainer,
-                            contentColor = scheme.onSurface
-                        ),
-                        leadingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sym_palette),
-                                contentDescription = null,
-                                tint = scheme.primary
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = "Solo usa la capa monocromática Material You cuando la app la incluye; el resto conserva su color",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = settings.themedIcons,
-                                onCheckedChange = onSetThemedIcons,
-                                modifier = Modifier.testTag("studio_themed_icons_switch")
-                            )
-                        }
-                    ) {
-                        Text(
-                            text = "Iconos tematizados Material You",
-                            style = MaterialTheme.typography.bodyMediumEmphasized
-                        )
-                    }
-
-                    SegmentedListItem(
-                        onClick = onOpenVaultPinSetup,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = scheme.surfaceContainer,
-                            contentColor = scheme.onSurface
-                        ),
-                        leadingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sym_lock),
-                                contentDescription = null,
-                                tint = scheme.primary
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = if (settings.vaultPin.length == 4) {
-                                    "PIN activo · pulsa para cambiar"
-                                } else {
-                                    "Protege apps ocultas con PIN"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sym_chevron_right),
-                                contentDescription = null,
-                                tint = scheme.onSurfaceVariant
-                            )
-                        },
-                        modifier = Modifier.testTag("studio_vault_pin_button")
-                    ) {
-                        Text(
-                            text = "Bóveda con PIN",
-                            style = MaterialTheme.typography.bodyMediumEmphasized
-                        )
-                    }
-
-                    SegmentedListItem(
-                        onClick = onOpenFocusSheet,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = scheme.surfaceContainer,
-                            contentColor = scheme.onSurface
-                        ),
-                        leadingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sym_timer),
-                                contentDescription = null,
-                                tint = scheme.primary
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = "También accesible deslizando a la derecha en inicio",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sym_chevron_right),
-                                contentDescription = null,
-                                tint = scheme.onSurfaceVariant
-                            )
-                        },
-                        modifier = Modifier.testTag("studio_open_focus_button")
-                    ) {
-                        Text(
-                            text = "Centro de Enfoque",
-                            style = MaterialTheme.typography.bodyMediumEmphasized
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SettingsSectionCard(
-    title: String,
-    subtitle: String? = null,
-    content: @Composable () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = KromaShapes.extraLarge,
-        color = scheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(KromaSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(KromaSpacing.sm)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = scheme.onSurface
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-            }
-            content()
         }
     }
 }
