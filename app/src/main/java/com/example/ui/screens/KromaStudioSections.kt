@@ -56,7 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.media.KromaNotificationListenerService
+import com.example.service.KromaAccessibilityService
 import com.example.R
 import com.example.model.AppMaterialStyle
 import com.example.model.ClockStyle
@@ -1044,7 +1050,7 @@ internal fun IslandSettingsSection(
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             SegmentedListItem(
                 onClick = { onSetIslandEnabled(!settings.islandEnabled) },
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 6),
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 8),
                 colors = ListItemDefaults.segmentedColors(
                     containerColor = if (settings.islandEnabled) scheme.primaryContainer else scheme.surfaceContainer,
                     contentColor = if (settings.islandEnabled) scheme.onPrimaryContainer else scheme.onSurface
@@ -1081,7 +1087,7 @@ internal fun IslandSettingsSection(
             SegmentedListItem(
                 onClick = { onSetIslandShowMedia(!settings.islandShowMedia) },
                 enabled = settings.islandEnabled,
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 6),
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 8),
                 colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
                 supportingContent = {
                     Text(
@@ -1108,7 +1114,7 @@ internal fun IslandSettingsSection(
             SegmentedListItem(
                 onClick = { onSetIslandShowFocus(!settings.islandShowFocus) },
                 enabled = settings.islandEnabled,
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 6),
+                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 8),
                 colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
                 supportingContent = {
                     Text(
@@ -1135,7 +1141,7 @@ internal fun IslandSettingsSection(
             SegmentedListItem(
                 onClick = { onSetIslandShowCalendar(!settings.islandShowCalendar) },
                 enabled = settings.islandEnabled,
-                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6),
+                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 8),
                 colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
                 supportingContent = {
                     Text(
@@ -1162,7 +1168,7 @@ internal fun IslandSettingsSection(
             SegmentedListItem(
                 onClick = { onSetIslandShowChargingAndTorch(!settings.islandShowChargingAndTorch) },
                 enabled = settings.islandEnabled,
-                shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6),
+                shapes = ListItemDefaults.segmentedShapes(index = 4, count = 8),
                 colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
                 supportingContent = {
                     Text(
@@ -1188,7 +1194,7 @@ internal fun IslandSettingsSection(
 
             SegmentedListItem(
                 onClick = onOpenFocusSheet,
-                shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6),
+                shapes = ListItemDefaults.segmentedShapes(index = 5, count = 8),
                 colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
                 leadingContent = {
                     Icon(
@@ -1215,6 +1221,84 @@ internal fun IslandSettingsSection(
             ) {
                 Text(
                     text = "Centro de Enfoque",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+
+            // Acceso a notificaciones: sesión de música real en la Isla.
+            val context = LocalContext.current
+            var notifAccess by remember { mutableStateOf(KromaNotificationListenerService.isEnabled(context)) }
+            var a11yAccess by remember { mutableStateOf(KromaAccessibilityService.isEnabled(context)) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        notifAccess = KromaNotificationListenerService.isEnabled(context)
+                        a11yAccess = KromaAccessibilityService.isEnabled(context)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            SegmentedListItem(
+                onClick = { context.startActivity(KromaNotificationListenerService.buildSettingsIntent()) },
+                shapes = ListItemDefaults.segmentedShapes(index = 6, count = 8),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    Text(
+                        text = if (notifAccess) {
+                            "Activo: la Isla muestra título, artista y carátula reales"
+                        } else {
+                            "Toca para permitirlo y ver la música real en la Isla"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = notifAccess,
+                        onCheckedChange = {
+                            context.startActivity(KromaNotificationListenerService.buildSettingsIntent())
+                        },
+                        modifier = Modifier.testTag("studio_notification_access_switch")
+                    )
+                }
+            ) {
+                Text(
+                    text = "Acceso a notificaciones",
+                    style = MaterialTheme.typography.bodyMediumEmphasized
+                )
+            }
+
+            SegmentedListItem(
+                onClick = { context.startActivity(KromaAccessibilityService.buildSettingsIntent()) },
+                shapes = ListItemDefaults.segmentedShapes(index = 7, count = 8),
+                colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainer),
+                supportingContent = {
+                    Text(
+                        text = if (a11yAccess) {
+                            "Activo: doble toque bloquea y el gesto baja notificaciones"
+                        } else {
+                            "Toca para permitirlo: gestos de bloquear y notificaciones"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = a11yAccess,
+                        onCheckedChange = {
+                            context.startActivity(KromaAccessibilityService.buildSettingsIntent())
+                        },
+                        modifier = Modifier.testTag("studio_accessibility_access_switch")
+                    )
+                }
+            ) {
+                Text(
+                    text = "Accesibilidad para gestos",
                     style = MaterialTheme.typography.bodyMediumEmphasized
                 )
             }

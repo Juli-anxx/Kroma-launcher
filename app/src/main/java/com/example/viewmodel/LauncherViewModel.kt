@@ -15,6 +15,7 @@ import com.example.data.LauncherPreferencesRepository
 import com.example.data.LocalDeviceQueries
 import com.example.data.MathEvaluator
 import com.example.data.MediaPlaybackBridge
+import com.example.service.KromaAccessibilityService
 import com.example.data.PersistedLauncherData
 import com.example.data.RawInstalledApp
 import com.example.data.SmartFolderNamer
@@ -1561,8 +1562,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         when (action) {
             GestureAction.OPEN_SEARCH -> openSearch()
             GestureAction.OPEN_DRAWER -> _navEvents.tryEmit(LauncherNavEvent.NavigateToPage(2))
-            GestureAction.EXPAND_NOTIFICATIONS -> openSearch()
-            GestureAction.SLEEP_SCREEN -> openOverview()
+            GestureAction.EXPAND_NOTIFICATIONS -> if (!KromaAccessibilityService.performExpandNotifications()) openSearch()
+            GestureAction.SLEEP_SCREEN -> if (!KromaAccessibilityService.performLockScreen()) openOverview()
             GestureAction.OPEN_OVERVIEW -> openOverview()
             GestureAction.SWITCH_MODE -> cycleHomeProfile(1)
             GestureAction.OPEN_FOCUS_HUB -> openFocusSheet()

@@ -26,4 +26,7 @@
     <string name="cd_media_pause">Pausar</string>
     <string name="cd_media_open_app">Abrir reproductor</string>
     <string name="search_contacts_permission_cta">Permitir buscar contactos</string>
+    <string name="media_listener_label">Isla Kroma: música en vivo</string>
+    <string name="accessibility_service_label">Kroma: gestos de inicio</string>
+    <string name="accessibility_service_description">Permite a Kroma bloquear la pantalla con doble toque y bajar el panel de notificaciones con gestos. No lee el contenido de la pantalla.</string>
 </resources>

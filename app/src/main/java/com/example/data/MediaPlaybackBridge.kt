@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
+import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
@@ -40,8 +41,11 @@ class MediaPlaybackBridge(context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val _mediaState = MutableStateFlow(MediaIslandState())
-    val mediaState: StateFlow<MediaIslandState> = _mediaState.asStateFlow()
+    // Shared with KromaNotificationListenerService: when notification access is
+    // granted, the listener publishes the real media session here and this bridge
+    // (and the island) show real title/artist/artwork instead of generic audio.
+    private val _mediaState get() = sharedMediaState
+    val mediaState: StateFlow<MediaIslandState> = sharedMediaState.asStateFlow()
 
     private var listening = false
     private var audioCallbackRegistered = false
@@ -49,7 +53,8 @@ class MediaPlaybackBridge(context: Context) {
     private val autoHideRunnable = Runnable {
         val current = _mediaState.value
         if (!current.isPlaying && current.isVisible) {
-            _mediaState.value = MediaIslandState()
+            if (sessionController == null) _mediaState.value = MediaIslandState()
+            else _mediaState.update { it.copy(isVisible = false, isPlaying = false) }
         }
     }
 
@@ -121,7 +126,8 @@ class MediaPlaybackBridge(context: Context) {
             val elapsed = nowMs - pausedSince
             if (elapsed >= PAUSE_AUTO_HIDE_MS) {
                 mainHandler.removeCallbacks(autoHideRunnable)
-                _mediaState.value = MediaIslandState()
+                if (sessionController == null) _mediaState.value = MediaIslandState()
+                else _mediaState.update { it.copy(isVisible = false, isPlaying = false) }
             } else {
                 _mediaState.update {
                     it.copy(
@@ -139,16 +145,34 @@ class MediaPlaybackBridge(context: Context) {
     }
 
     fun togglePlayPause() {
+        val controller = sessionController
+        if (controller != null) {
+            runCatching {
+                if (_mediaState.value.isPlaying) controller.transportControls.pause()
+                else controller.transportControls.play()
+            }
+            return
+        }
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         val nextPlaying = !_mediaState.value.isPlaying
         onPlaybackActiveChanged(nextPlaying)
     }
 
     fun skipNext() {
+        val controller = sessionController
+        if (controller != null) {
+            runCatching { controller.transportControls.skipToNext() }
+            return
+        }
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
     }
 
     fun skipPrevious() {
+        val controller = sessionController
+        if (controller != null) {
+            runCatching { controller.transportControls.skipToPrevious() }
+            return
+        }
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     }
 
@@ -172,6 +196,28 @@ class MediaPlaybackBridge(context: Context) {
 
     companion object {
         const val PAUSE_AUTO_HIDE_MS = 25_000L
+
+        private val sharedMediaState = MutableStateFlow(MediaIslandState())
+
+        @Volatile
+        private var sessionController: MediaController? = null
+
+        /** Called by KromaNotificationListenerService with the real active session. */
+        fun publishSessionState(controller: MediaController, state: MediaIslandState) {
+            sessionController = controller
+            sharedMediaState.value = state
+        }
+
+        fun clearSessionState() {
+            sessionController = null
+            val current = sharedMediaState.value
+            if (current.hasRealMetadata) {
+                sharedMediaState.value = MediaIslandState(
+                    isVisible = current.isPlaying,
+                    isPlaying = current.isPlaying
+                )
+            }
+        }
         private const val MAX_ARTWORK_PX = 256
 
         internal fun isPlaybackStateActive(state: Int?): Boolean =
